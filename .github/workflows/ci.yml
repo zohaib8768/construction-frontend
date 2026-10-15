@@ -1,0 +1,13 @@
+name: Frontend checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Frontend lint, types and component tests
+        run: ./scripts/check.sh
+      - name: Production frontend build
+        run: docker compose build web
