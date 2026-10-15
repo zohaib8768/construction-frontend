@@ -1,0 +1,40 @@
+# Independent frontend repository
+
+The user's finalized layout has exactly two independent application repositories, `construction-frontend` and `construction-backend`, under the local `construction-ai` directory. That directory holds no shared Compose, source, fixtures, docs or Git repository. Either repository can be cloned to another location; no relative path to the other is required.
+
+Frontend owns `app/`, `components/`, `lib/`, `public/`, `tests/`, `e2e/`, package/lock/config files, Dockerfile, Compose, environment template, its check scripts/CI, local copies of API contracts and licensed fixtures, product/workflow/verification docs, planning and agent context. Test fixture references resolve inside this repository. The fixtures retain original licences, attribution, exact hashes and synthetic/demo labels. API contracts are a pinned compatibility copy; intentional backend API changes must update this copy alongside affected frontend code.
+
+Backend owns authentication, SQLAlchemy/Alembic/PostgreSQL, Redis/Celery, private local media, IFC isolation, deterministic calculations and optional server-only AI transport. Frontend does not duplicate those services or credentials. The integration boundary is HTTP through the same-origin authenticated proxy and the backend-created Docker network `construction-ai-local`, API alias `api`. This is a local application connection; no cloud service or remote browser is added.
+
+Frontend Compose project `construction-frontend` defines `web`, optional `web-check` and `e2e`. Runtime web has no cross-project `depends_on`; start the backend first using its own instructions. The dependency-only `checks` Docker stage avoids a production Next.js build during component checks. Browser assets and fixtures are all local. CI runs frontend checks/builds; real API/browser verification needs an explicitly running local backend, with migrations and worker healthy.
+
+## Documentation and history
+
+Product/domain documents retain the complete system context. Phase verification documents describe executed checks at the time and are historical evidence, including old paths/combined-service commands. They do not claim the repository move has been verified. Use README and `docs/13_LOCAL_DOCKER_DEPLOYMENT.md` for current commands. Backend-only operations remain the responsibility of the backend repository; this checkout never loads a sibling script or environment file.
+
+This reorganization changes build/test/documentation paths and independent service orchestration. It adds no feature, model/dependency upgrade, migration, automatic AI call, persistence reset, remote, commit or push. Existing backend volume names remain owned and preserved by the backend project.
+
+## Split-specific verification
+
+Verified locally on 2026-10-15 after the repository move:
+
+- All build/bind inputs resolve inside this checkout; all 30 component/browser fixture references resolve locally. Shell syntax and whitespace checks passed.
+- `./scripts/check.sh` passed standalone Compose validation, ESLint, TypeScript and **161 component tests across 13 files** in 58.42s, with one worker and networking disabled. Existing test-only duplicate React-key warnings were nonfatal. No runtime code changed.
+- A network-disabled check container also ran successfully with a deliberately nonexistent configured backend network. A clone can perform component checks without starting or checking out a backend.
+- `docker compose build web` passed the production Next.js build from this repository's own Docker context.
+- `docker compose run --no-deps --rm -T web-check npm run test:e2e -- --list` discovered **21 browser cases in 11 files**, verifying imports/fixtures without a browser download or launch. This is discovery, not executed Chromium acceptance.
+- This independent frontend Compose project joined backend-created `construction-ai-local` and became healthy. Backend-only and explicit frontend-inclusive runtime gates passed six and ten requests respectively. A separate **24-check HTTP integration** through this production frontend proxy passed account/session/CSRF, project creation/deletion, actual Celery/native IFC import, exact private source and mesh downloads, three authenticated server-rendered pages, logout and anonymous denial. This checks proxy and server rendering, not browser JavaScript/WebGL. The backend used its isolated `_test` database, Redis DB 2 and temporary media; AI was disabled and no provider call occurred.
+- Backend validation separately passed **265 unique selected regression cases** across the original run and corrected path rerun, **124 tooling cases** (with 52 release cases rerun after a local-contract default fix), Ruff, migration round-trip/drift, native IFC and worker health. These are backend evidence, not additional frontend tests. The full backend suite was not rerun for the layout change.
+- Preservation checks confirmed all 201 runtime application/migration/asset files across both repositories remained byte-identical. The frontend Git repository is unborn `main` with no index entries, remotes, commits or pushes.
+
+Both projects' verification services and networks were stopped/removed after the checks. The temporary media volume and temporary check/test images were removed; existing PostgreSQL/media/Redis/Ollama volumes remain. No AI/model/browser image was downloaded. All 18 new build-cache records were selectively removed while every pre-existing cache record was retained. Runtime application images remain available locally.
+
+The frontend component-check entry point and production build ran locally; hosted GitHub CI and live Chromium workflows were not executed during this split. Prior browser/feature acceptance remains historical. Separate browser integration is available through `./scripts/check-integration.sh` when deliberately requested with a compatible backend running. Backend exact commands, the initial legacy-path failures/corrections and its verification scope are recorded in that repository's `docs/33_REPOSITORY_LAYOUT.md`; this checkout does not load that file.
+
+## Initial standalone Git history
+
+After the split verification above, the user authorized local commits on 2026-10-15. The initial standalone history groups the existing verified snapshot into five commits: dependency/container setup, application implementation, regression tests/contracts/licensed fixtures, operations/CI, and documentation. These commits organize an existing implementation; they do not represent five newly implemented or independently tested phases. The unborn repository status above records the earlier split-verification checkpoint.
+
+Private environment files, archived legacy Git metadata, generated assets and local artifacts remain excluded. This follow-up changes documentation and Git metadata only; it does not rerun application checks, start services, download models or change application code. The split verification and its scope limits remain as recorded above. GitHub remotes and pushes are pending the user's repository/account mapping.
+
+Commit whitespace checks preserve the existing trailing space in the two verbatim upstream licence copies (`fixtures/ifc/LICENSE` and `fixtures/site-registrations/rendered-column/SOURCE_LICENSE.txt`); those files remain byte-identical to the verified inputs. Other staged files pass whitespace validation.
