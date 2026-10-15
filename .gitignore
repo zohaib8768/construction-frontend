@@ -1,0 +1,24 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+
+# Dependencies, generated assets and checks
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+public/vendor/fragments/worker-3.4.8.mjs
+public/vendor/fragments/THIRD_PARTY_NOTICES.txt
+
+# Local artifacts
+*.log
+.DS_Store

@@ -1,0 +1,48 @@
+name: construction-frontend
+services:
+  web:
+    build:
+      context: .
+      target: runtime
+    environment:
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:8000}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-10485760}
+    ports: ['127.0.0.1:${WEB_PORT:-3000}:3000']
+    networks: [application]
+    init: true
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://127.0.0.1:3000/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  web-check:
+    profiles: [test]
+    build:
+      context: .
+      target: checks
+    cpus: 2.0
+    mem_limit: 2g
+    network_mode: none
+    volumes: ['./fixtures:/fixtures:ro']
+    command: [sh, -c, 'npm run lint && npm run typecheck && npm test -- --maxWorkers=1']
+  e2e:
+    profiles: [test]
+    build:
+      context: .
+      target: e2e
+    cpus: 2.0
+    mem_limit: 2g
+    networks: [application]
+    volumes: ['./fixtures:/fixtures:ro', './test-results:/app/test-results']
+    environment:
+      E2E_BASE_URL: http://localhost:3000
+      E2E_CHROMIUM_HOST_RULES: MAP localhost web
+    depends_on:
+      web: {condition: service_healthy}
+    command: [npm, run, 'test:e2e']
+    ipc: host
+networks:
+  application:
+    external: true
+    name: construction-ai-local
