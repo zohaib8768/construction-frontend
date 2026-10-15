@@ -1,0 +1,20 @@
+"use client";
+import { useState } from "react";
+import type { SiteCornerSuggestions } from "@/lib/site-registration-types";
+
+export function SiteCornerSuggestionPreview({ projectId, observationId, suggestions, onChoose }: { projectId: string; observationId: string; suggestions: SiteCornerSuggestions; onChoose: (label: string, pixel: number[]) => void }) {
+  const [failed, setFailed] = useState(false); const { image_width: width, image_height: height } = suggestions.provenance;
+  return <section aria-label="Unsaved image corner suggestions"><h3>Image corner suggestions · manual matching required</h3>
+    <p>Not saved. Nothing is selected. These image features are near the supplied camera projections; their response and distance do not establish IFC identity, visibility, matching confidence or accuracy. Inspect the source and choose a pixel only if it is the intended physical point.</p>
+    <figure className="registration-overlay-figure"><div className="registration-overlay">
+      {!failed && <><img src={`/api/v1/projects/${projectId}/site-observations/${observationId}/photo/preview/`} width={width} height={height} alt="Private sanitized photo for image corner suggestions" onError={() => setFailed(true)} /><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Unselected image corner candidate overlay"><title>Blue projected references and orange unselected image corners</title>{suggestions.points.map((point, index) => <g key={point.label}>
+        {point.projected_pixel && <circle cx={point.projected_pixel[0]} cy={point.projected_pixel[1]} r="2" fill="#175fd0" stroke="white" strokeWidth="0.5" />}
+        {point.candidates.map((candidate, candidateIndex) => <g key={candidateIndex} transform={`translate(${candidate.observed_pixel[0]} ${candidate.observed_pixel[1]})`}><circle r="2" fill="none" stroke="#ff9a00" strokeWidth="1" /><text x="3" y="-3" fontSize="4" fill="white" stroke="#111" strokeWidth="0.1">{index + 1}.{candidateIndex + 1}</text></g>)}
+      </g>)}</svg></>}
+      {failed && <p role="alert" className="error">The private preview could not load. Refresh to retry. Unselected candidate pixels remain in the table.</p>}
+    </div><figcaption>Blue: supplied camera projections. Orange numbered circles: unselected image features. Numbers correspond to point and candidate table rows. Shared pixels can belong to several references and remain ambiguous.</figcaption></figure>
+    <div className="boq-table" role="region" aria-label="Image corner candidate pixels" tabIndex={0}><table><caption>Unselected image features from the sanitized preview</caption><thead><tr><th>Point</th><th>Status</th><th>Candidate u, v (px)</th><th>Response</th><th>Distance (px)</th><th>Ambiguity</th><th>Action</th></tr></thead><tbody>{suggestions.points.flatMap((point, index) => point.candidates.length ? point.candidates.map((candidate, candidateIndex) => <tr key={`${point.label}-${candidateIndex}`}><td>{index + 1} · {point.label}</td><td>{point.status.replaceAll("_", " ")}{point.truncated ? "; additional features omitted" : ""}</td><td>{candidate.observed_pixel.join(", ")}</td><td>{candidate.response}</td><td>{candidate.distance_px}</td><td>{candidate.shared_with_labels.length ? `Shared with ${candidate.shared_with_labels.join(", ")}; ambiguous` : "Identity unconfirmed"}</td><td><button type="button" className="secondary" onClick={() => onChoose(point.label, candidate.observed_pixel)}>Use candidate {candidateIndex + 1} for {point.label}</button></td></tr>) : [<tr key={point.label}><td>{index + 1} · {point.label}</td><td>{point.status.replaceAll("_", " ")}</td><td colSpan={5}>No pixel suggested; supply and review this correspondence manually.</td></tr>])}</tbody></table></div>
+    <details><summary>Corner detector parameters and source hashes</summary><p>Engine: {suggestions.engine_version}. Human review required.</p><pre>{JSON.stringify(suggestions.parameters, null, 2)}</pre><pre>{JSON.stringify(suggestions.provenance, null, 2)}</pre></details>
+    <ul>{suggestions.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul>
+  </section>;
+}

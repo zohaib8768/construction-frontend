@@ -1,0 +1,30 @@
+export type RateItem = { id: string; cost_code: string; description: string; category: string; unit: string; unit_rate: string; effective_date: string; is_demo_data: boolean; source_row: number };
+export type LibrarySummary = { id: string; project_id: string; name: string; ordinal: number; currency: string; source: string; region: string; effective_date: string; is_demo_data: boolean; source_hash: string; currency_rules_version: string; minor_units: number; created_at: string };
+export type RateLibrary = LibrarySummary & { items: RateItem[] };
+export type LibraryList = { items: LibrarySummary[]; total: number; offset: number; limit: number };
+export type Disposition = "rate" | "unpriced" | "exclude";
+export type Mapping = { quantity_id: string; disposition: Disposition; rate_item_id: string | null; reason: string };
+export const additionKinds = ["allowance", "overhead", "contingency", "tax", "markup"] as const;
+export type Additions = Record<typeof additionKinds[number], string>;
+export type EstimateInput = { name: string; model_version_id: string; rate_library_id: string; mappings: Mapping[]; additions: Additions };
+export type EstimateLine = {
+  id: string; quantity_id: string; element_id: string; kind: string; quantity: string | null; unit: string;
+  quantity_method: string; quantity_inputs: Record<string, string | number | null>; quantity_source_type: string;
+  disposition: Disposition; status: "priced" | "unpriced" | "unavailable" | "excluded";
+  rate_item_id: string | null; cost_code: string | null; description: string | null; category: string | null;
+  unit_rate: string | null; rate_source_row: number | null; unrounded_amount: string | null; amount: string | null;
+  method: string; reason: string; warnings: string[];
+};
+export type EstimateSummary = { id: string; project_id: string; name: string; ordinal: number; snapshot_id: string; rate_library_id: string; created_at: string };
+export type Estimate = EstimateSummary & {
+  model_version_id: string; design_content_hash: string; design_engine_version: string;
+  rate_source_hash: string; rate_source: string; rate_region: string; rate_effective_date: string;
+  currency: string; minor_units: number; currency_rules_version: string; is_demo_data: boolean;
+  calculation_rules_version: string; content_hash: string; settings_snapshot: EstimateInput;
+  coverage: { total: number; priced: number; unpriced: number; unavailable: number; excluded: number; status: "priced_scope" | "incomplete" };
+  direct_subtotal: string | null; priced_subtotal: string | null;
+  additions: { kind: string; percent: string; basis: string; amount: string | null; unrounded_amount: string | null }[];
+  warnings: string[]; assumptions: string[]; exclusions: string[]; lines: EstimateLine[];
+};
+export type EstimateList = { items: EstimateSummary[]; total: number; offset: number; limit: number };
+export const quantityLabels: Record<string, string> = { footprint: "Footprint", gross_floor_area: "Gross floor area", gross_envelope_wall_area: "Gross envelope wall area", slab_volume: "Slab volume" };

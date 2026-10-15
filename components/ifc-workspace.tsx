@@ -1,0 +1,22 @@
+"use client";
+import { useState } from "react";
+import { IfcViewer } from "@/components/ifc-viewer";
+import { ifcQuantityLabels, type IfcModel } from "@/lib/ifc-types";
+
+export function IfcWorkspace({ model, initialElementId }: { model: IfcModel; initialElementId?: string }) {
+  const [selected, setSelected] = useState<string | null>(model.snapshot.elements.some(element => element.id === initialElementId) ? initialElementId! : null);
+  const element = model.snapshot.elements.find(e => e.id === selected);
+  const quantities = element ? model.snapshot.quantities.filter(q => q.element_id === element.id) : [];
+  return <section className="panel ifc-workspace" id="ifc-snapshot"><div className="section-title"><h2>Imported IFC version {model.ordinal} · {model.name}</h2><span className="badge">Model assisted</span></div>
+    <div className="notice concept-notice"><strong>Imported geometry and quantity evidence · human review required</strong><p>IFC4 import coverage is limited to supported occurrence-level quantities and geometry. Geometry edits, engineering certification and IFC scheduling/scenario baselines are unsupported.</p></div>
+    {model.is_demo_data && <p className="error">Demonstration / test source model.</p>}
+    <dl className="details"><div><dt>Physical elements / rendered</dt><dd>{model.coverage.elements} / {model.coverage.rendered}</dd></div><div><dt>Geometry unavailable</dt><dd>{model.coverage.geometry_unavailable}</dd></div><div><dt>Available / unavailable quantities</dt><dd>{model.coverage.quantity_available} / {model.coverage.quantity_unavailable}</dd></div></dl>
+    <div className="ifc-layout"><div><IfcViewer key={model.id} model={model} selectedElementId={selected} onSelect={setSelected} /></div><div><h2>Imported elements</h2><p>Choose a listed element or click its displayed geometry.</p><div className="ifc-element-list" role="group" aria-label="Imported IFC elements">{model.snapshot.elements.map(e => <button key={e.id} type="button" className="secondary" aria-pressed={selected === e.id} data-testid={`ifc-select-${e.express_id}`} onClick={() => setSelected(e.id)}>{e.element_type} · {e.name} · #{e.express_id}{!e.geometry.render && " · Geometry unavailable"}</button>)}</div></div></div>
+    {element ? <section data-testid={`ifc-element-${element.id}`}><h2>Selected element · {element.name}</h2><p>{element.element_type} · EXPRESS #{element.express_id} · Storey {element.storey ?? "Unavailable"}<br />Element: {element.id}<br />IFC GUID: {element.external_guid ?? "Unavailable or ambiguous"}</p>
+      <div className="quantity-list">{quantities.map(q => <details key={q.id} id={`quantity-${q.id}`} open={initialElementId ? true : undefined} data-testid={`ifc-quantity-${q.id}`}><summary><span>{ifcQuantityLabels[q.kind] || q.kind}</span><strong>{q.value === null ? "Unavailable" : `${q.value} ${q.unit}`}</strong></summary><div className="provenance"><p>{q.method} · Source: {q.source_type}</p><pre>{JSON.stringify(q.inputs, null, 2)}</pre>{q.warnings.map(w => <p key={w}>{w}</p>)}<small>Quantity: {q.id}<br />Element correspondence: {q.element_id}</small></div></details>)}</div>
+      <details className="concept-provenance"><summary>Imported element properties and placement evidence</summary><p>{element.method}</p><pre>{JSON.stringify(element.properties, null, 2)}</pre><pre>{JSON.stringify(element.inputs, null, 2)}</pre></details>
+    </section> : <p>Select an element to inspect its properties, source quantities and missing-data warnings.</p>}
+    <details className="concept-provenance"><summary>Import coverage, warnings and provenance</summary>{model.warnings.map(w => <p key={w}>{w}</p>)}{[...model.snapshot.assumptions, ...model.snapshot.exclusions].map((text, i) => <p key={`${i}-${text}`}>{text}</p>)}<p>Source: {model.source}<br />Engine: {model.snapshot.engine_version}<br />Snapshot: {model.snapshot.id}<br />Source hash: {model.source_hash}<br />Snapshot hash: {model.snapshot.content_hash}<br />Viewer asset hash: {model.viewer_hash}<br />Source coordinates: {model.snapshot.coordinate_system} · {model.snapshot.canonical_unit_system}</p><pre>{JSON.stringify(model.snapshot.parameters, null, 2)}</pre></details>
+    <p><a href={`/api/v1/projects/${model.project_id}/ifc-models/${model.id}/source/`}>Download imported IFC source</a> · <a href={`/api/v1/projects/${model.project_id}/ifc-models/${model.id}/viewer-asset/`}>Download canonical mesh asset</a></p>
+  </section>;
+}

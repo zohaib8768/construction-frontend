@@ -1,0 +1,45 @@
+import { ConceptViewer } from "@/components/concept-viewer";
+import type { Scenario, ScenarioMetric } from "@/lib/scenario-types";
+import { quantityLabels } from "@/lib/estimating-types";
+
+function MetricTable({ metrics, label, scenarioId, scope = "metric" }: { metrics: ScenarioMetric[]; label: string; scenarioId: string; scope?: string }) {
+  const hintId = `scenario-${scenarioId}-${scope}-scroll-hint`;
+  return <div className="boq-table scenario-metrics" role="region" aria-label={label} tabIndex={0} aria-describedby={hintId}><p id={hintId}>Scroll horizontally to review all columns; use arrow keys when this region is focused.</p><table><caption>{label}</caption><thead><tr><th>Metric / evidence</th><th>Baseline</th><th>Proposed</th><th>Delta</th><th>Change (%)</th></tr></thead><tbody>{metrics.map(metric => <tr key={metric.key} id={scope === "metric" ? `scenario-metric-${metric.key}` : undefined} data-testid={`scenario-${scope}-${metric.key}`}>
+    <td><strong>{metric.label}</strong><small className="metric-unit">{metric.unit} · {metric.status}</small><details className="concept-provenance"><summary>Calculation evidence</summary><p>{metric.method}</p>{metric.warnings.map(w => <p key={w}>{w}</p>)}<pre>{JSON.stringify(metric.evidence, null, 2)}</pre></details></td>
+    <td>{metric.baseline ?? "Unavailable"} {metric.baseline !== null && metric.unit}</td><td>{metric.proposed ?? "Unavailable"} {metric.proposed !== null && metric.unit}</td><td>{metric.delta ?? "Unavailable"} {metric.delta !== null && metric.unit}</td><td>{metric.percentage_status === "available" && metric.percent_change !== null ? `${metric.percent_change}%` : metric.percentage_status === "not_applicable" ? "Not applicable (zero baseline)" : "Unavailable"}</td>
+  </tr>)}</tbody></table></div>;
+}
+
+export function ScenarioResults({ scenario }: { scenario: Scenario }) {
+  const baseline = scenario.baseline;
+  return <section className="panel scenario-results" id="scenario-run">
+    <div className="section-title"><h2>Saved scenario {scenario.ordinal} · {scenario.name}</h2><span className="badge">{scenario.status === "needs_review" ? "Needs review" : "Compared"}</span></div>
+    <div className="notice concept-notice"><strong>Conceptual comparison · human review required</strong><p>Compared against frozen baseline {baseline.ordinal} · {baseline.name}. Priced subtotals cover the declared scope; they are not whole-project budgets or binding quotes. Proposed source IDs are correspondence to baseline evidence.</p></div>
+    {scenario.warnings.map(warning => <p key={warning} className="error">{warning}</p>)}
+    <p><a href={`/api/v1/projects/${scenario.project_id}/scenarios/${scenario.id}/report/?format=html`} className="button secondary">Download scenario report</a> <a href={`/api/v1/projects/${scenario.project_id}/scenarios/${scenario.id}/report/?format=json`}>Download scenario JSON</a></p>
+    <MetricTable metrics={scenario.metrics} label="Baseline and proposed quantities, cost and schedule" scenarioId={scenario.id} />
+    {scenario.top_cost_contributors.length > 0 && <MetricTable metrics={scenario.top_cost_contributors} label="Cost line contributors" scenarioId={scenario.id} scope="cost-contributor" />}
+    {scenario.top_schedule_contributors.length > 0 && <MetricTable metrics={scenario.top_schedule_contributors} label="Activity duration contributors" scenarioId={scenario.id} scope="schedule-contributor" />}
+    <div className="scenario-models"><div><h2>Baseline concept</h2><ConceptViewer design={baseline.concept.snapshot} /></div><div><h2>Proposed concept</h2><ConceptViewer design={scenario.proposed_concept} /></div></div>
+    <p>Added element keys: {scenario.added_element_keys.join(", ") || "None"}. Removed element keys: {scenario.removed_element_keys.join(", ") || "None"}.</p>
+    <details className="concept-provenance"><summary>Estimate lines, coverage and scope</summary>
+      <p>Baseline coverage: {baseline.estimate.coverage.status} · priced {baseline.estimate.coverage.priced}/{baseline.estimate.coverage.total} · unpriced {baseline.estimate.coverage.unpriced} · unavailable {baseline.estimate.coverage.unavailable} · excluded {baseline.estimate.coverage.excluded}.</p>
+      <p>Proposed coverage: {scenario.proposed_estimate.coverage.status} · priced {scenario.proposed_estimate.coverage.priced}/{scenario.proposed_estimate.coverage.total} · unpriced {scenario.proposed_estimate.coverage.unpriced} · unavailable {scenario.proposed_estimate.coverage.unavailable} · excluded {scenario.proposed_estimate.coverage.excluded}.</p>
+      <div className="boq-table"><table><thead><tr><th>Quantity / scope</th><th>Baseline quantity / price / amount</th><th>Proposed quantity / price / amount</th><th>Proposed evidence</th></tr></thead><tbody>{scenario.proposed_estimate.lines.map(line => {
+        const old = baseline.estimate.lines.find(l => l.quantity_id === line.quantity_id);
+        return <tr key={line.quantity_id}><td>{quantityLabels[line.kind] || line.kind}<p>{line.reason} · {line.status}</p></td><td>{old?.quantity ?? "Unavailable"} {line.unit}<br />{old?.unit_rate ?? "Unavailable"} {baseline.estimate.currency}/{line.unit}<br />{old?.amount ?? "Unavailable"} {baseline.estimate.currency}</td><td>{line.quantity ?? "Unavailable"} {line.unit}<br />{line.unit_rate ?? "Unavailable"} {scenario.proposed_estimate.currency}/{line.unit}<br />{line.amount ?? "Unavailable"} {scenario.proposed_estimate.currency}</td><td><details><summary>Line evidence</summary><p>{line.method} · {line.quantity_method} · CSV rate row {line.rate_source_row ?? "Unavailable"}</p><p>Unrounded amount: {line.unrounded_amount ?? "Unavailable"}<br />Quantity correspondence: {line.quantity_id}<br />Rate: {line.rate_item_id ?? "Unmapped"}</p><pre>{JSON.stringify(line.quantity_inputs, null, 2)}</pre>{line.warnings.map(w => <p key={w}>{w}</p>)}</details></td></tr>;
+      })}</tbody></table></div>
+      <h2>Separate additions</h2><div className="boq-table"><table><thead><tr><th>Addition / basis</th><th>Baseline</th><th>Proposed</th></tr></thead><tbody>{scenario.proposed_estimate.additions.map(addition => <tr key={addition.kind}><td>{addition.kind} · {addition.percent}% · {addition.basis}</td><td>{baseline.estimate.additions.find(a => a.kind === addition.kind)?.amount ?? "Unavailable"} {baseline.estimate.currency}</td><td>{addition.amount ?? "Unavailable"} {scenario.proposed_estimate.currency}</td></tr>)}</tbody></table></div>
+      {[...scenario.proposed_estimate.warnings, ...scenario.proposed_estimate.assumptions, ...scenario.proposed_estimate.exclusions].map((text, index) => <p key={`${index}-${text}`}>{text}</p>)}
+    </details>
+    <details className="concept-provenance"><summary>Schedule comparison and duration evidence</summary>
+      <p>Baseline finish: {baseline.schedule.project_finish_date ?? "Unavailable"}; proposed finish: {scenario.proposed_schedule.project_finish_date ?? "Unavailable"}.</p><p>Baseline critical activities: {baseline.schedule.critical_activities.join(" → ") || "Unavailable"}. Proposed critical activities: {scenario.proposed_schedule.critical_activities.join(" → ") || "Unavailable"}.</p>
+      <div className="boq-table"><table><thead><tr><th>Activity</th><th>Baseline duration / float</th><th>Proposed duration / float</th><th>Proposed start / finish</th><th>Duration evidence</th></tr></thead><tbody>{scenario.proposed_schedule.lines.map(line => {
+        const old = baseline.schedule.lines.find(l => l.activity_id === line.activity_id);
+        return <tr key={line.activity_id}><td>{line.key} · {line.name}<p>{line.critical === null ? "Criticality unavailable" : line.critical ? "Critical" : "Noncritical"}</p></td><td>{old?.duration_workdays ?? "Unavailable"} / {old?.total_float ?? "Unavailable"} workdays</td><td>{line.duration_workdays ?? "Unavailable"} / {line.total_float ?? "Unavailable"} workdays</td><td>{line.start_date ?? "Unavailable"}<br />{line.finish_date ?? "Unavailable"}</td><td><details><summary>{line.key} duration evidence</summary><p>{line.duration_method}</p><pre>{JSON.stringify(line.evidence, null, 2)}</pre>{line.warnings.map(w => <p key={w}>{w}</p>)}</details></td></tr>;
+      })}</tbody></table></div>
+      {[...scenario.proposed_schedule.warnings, ...scenario.proposed_schedule.assumptions, ...scenario.proposed_schedule.exclusions].map((text, index) => <p key={`${index}-${text}`}>{text}</p>)}
+    </details>
+    <details className="concept-provenance"><summary>Changes, provenance and limitations</summary><p>Saved {scenario.created_at}. Engine: {scenario.engine_version}. Report: {scenario.report_version}.</p><p>Scenario hash: {scenario.content_hash}<br />Baseline hash: {baseline.content_hash}<br />Design: {baseline.model_version_id}<br />Estimate: {baseline.estimate_id}<br />Schedule: {baseline.schedule_run_id}<br />Rate source hash: {baseline.library.source_hash}<br />Calendar hash: {baseline.schedule.calendar_snapshot.content_hash}</p><pre>{JSON.stringify(scenario.changes, null, 2)}</pre>{[...scenario.assumptions, ...scenario.exclusions].map((text, index) => <p key={`${index}-${text}`}>{text}</p>)}</details>
+  </section>;
+}
