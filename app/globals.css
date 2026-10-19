@@ -174,3 +174,5 @@ textarea { font: inherit; padding: 10px; border: 1px solid #d3ddd7; border-radiu
 .site-candidate-review { min-width: 0; overflow-wrap: anywhere; }
 .site-candidate-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .site-candidate-review select { min-width: 0; }
+.predictive-research { min-width: 0; overflow-wrap: anywhere; }
+.predictive-research pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
