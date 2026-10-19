@@ -33,6 +33,14 @@ export type SiteRegistrationReview = {
   registration_hash: string; status_after: SiteRegistration["review_status"]; engine_version: string; content_hash: string; created_at: string;
 };
 export type SiteRegistrationReviewList = { items: SiteRegistrationReview[]; total: number; offset: number; limit: number };
+export type SiteMatchPreview = {
+  engine_version: "sitetwin-patch-match/2.0.0"; calibration: SiteCalibration; provenance: SiteRegistration["provenance"];
+  reference: { registration_id: string; registration_hash: string; review_id: string; review_hash: string; observation_id: string; provenance: SiteRegistration["provenance"] };
+  parameters: { patch_size_px: 15; search_radius_px: 12; min_stddev: 0.02; min_correlation: 0.85; min_peak_gap: 0.05; peak_separation_px: 3; boundary_distance_px: 11; reference_sampling_scales: [0.8, 1, 1.25]; reference_sampling_angles_deg: [-15, 0, 15] };
+  points: { label: string; element_id: string; vertex_index: number; world_point_m: number[]; reference_pixel: number[]; projected_pixel: number[] | null; observed_pixel: number[] | null; best_pixel: number[] | null; correlation: number | null; alternative_correlation: number | null; peak_gap: number | null; sampling_scale: 0.8 | 1 | 1.25 | null; sampling_angle_deg: -15 | 0 | 15 | null; shared_with_labels: string[];
+    status: "proposed" | "weak_match" | "ambiguous" | "conflict" | "search_boundary" | "reference_border_unsupported" | "reference_low_texture" | "target_low_texture" | "border_unsupported" | "behind_camera" | "outside_image" }[];
+  persisted: false; review_status: "needs_review"; limitations: string[];
+};
 export type ReferenceVertices = {
   model_version_id: string; snapshot_id: string; snapshot_hash: string; ifc_source_hash: string; viewer_hash: string;
   element_id: string; element_key: string; total: number; offset: number; limit: number;

@@ -5,8 +5,9 @@ import { api } from "@/lib/api";
 import { FormError } from "@/components/form-error";
 import type { SiteObservation } from "@/lib/site-observation-types";
 import type { IfcModel } from "@/lib/ifc-types";
-import type { SitePosePreview, SiteCornerSuggestions } from "@/lib/site-registration-types";
+import type { SitePosePreview, SiteCornerSuggestions, SiteRegistration, SiteMatchPreview } from "@/lib/site-registration-types";
 import { SiteRegistrationOverlay } from "@/components/site-registration-overlay";
+import { SitePhotoMatchPreview } from "@/components/site-match-preview";
 import { SiteCornerSuggestionPreview } from "@/components/site-corner-suggestions";
 
 function explicitNumber(value: FormDataEntryValue | null, label: string) {
@@ -21,7 +22,7 @@ function numericJson(value: FormDataEntryValue | null, matrix: boolean) {
   return parsed;
 }
 
-export function SiteRegistrationForm({ projectId, observation, model }: { projectId: string; observation: SiteObservation; model: IfcModel }) {
+export function SiteRegistrationForm({ projectId, observation, model, referenceRegistrations = [] }: { projectId: string; observation: SiteObservation; model: IfcModel; referenceRegistrations?: SiteRegistration[] }) {
   const router = useRouter(); const [rows, setRows] = useState([0, 1, 2, 3]); const [nextRow, setNextRow] = useState(4); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null); const request = useRef({ generation: 0, controller: null as AbortController | null });
   const copiedIntrinsicsSource = useRef<string | null>(null);
@@ -29,18 +30,23 @@ export function SiteRegistrationForm({ projectId, observation, model }: { projec
   const [estimating, setEstimating] = useState(false); const [preview, setPreview] = useState<SitePosePreview | null>(null); const [poseApplied, setPoseApplied] = useState(false);
   const [cameraNotice, setCameraNotice] = useState("");
   const [suggesting, setSuggesting] = useState(false); const [suggestions, setSuggestions] = useState<SiteCornerSuggestions | null>(null);
+  const [matching, setMatching] = useState(false); const [matches, setMatches] = useState<SiteMatchPreview | null>(null);
+  const [referenceId, setReferenceId] = useState("");
+  const [loadedReferences, setLoadedReferences] = useState<Record<number, { label: string; element_id: string; vertex_index: number }>>({});
+  const eligibleReferences = referenceRegistrations.filter(item => item.review_status === "verified" && item.model_version_id === model.id && item.observation_id !== observation.id);
+  const matchingReferenceCurrent = matches && eligibleReferences.some(item => item.id === matches.reference.registration_id && item.latest_review_id === matches.reference.review_id);
   const [rotation, setRotation] = useState(""); const [translation, setTranslation] = useState(""); const [provenance, setProvenance] = useState(""); const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     const lifecycle = request.current;
     // This stable object holds the latest request, including controllers created after the effect ran.
     // Capturing its generation value or its initial controller would leave later requests alive.
     formRef.current?.reset(); copiedIntrinsicsSource.current = null; reviewedIntrinsicsSource.current = null;
-    setPreview(null); setSuggestions(null); setEstimating(false); setSuggesting(false);
+    setPreview(null); setSuggestions(null); setEstimating(false); setSuggesting(false); setMatches(null); setMatching(false); setReferenceId(""); setLoadedReferences({});
     setRotation(""); setTranslation(""); setProvenance(""); setConfirmed(false); setPoseApplied(false); setCameraNotice(""); setError("");
     return () => { lifecycle.generation++; lifecycle.controller?.abort(); };
   }, [projectId, observation.id, model.id]);
   function invalidatePreview(inputName?: string) {
-    request.current.generation++; request.current.controller?.abort(); setPreview(null); setEstimating(false); setSuggestions(null); setSuggesting(false);
+    request.current.generation++; request.current.controller?.abort(); setPreview(null); setEstimating(false); setSuggestions(null); setSuggesting(false); setMatches(null); setMatching(false);
     if (inputName === "provenance") reviewedIntrinsicsSource.current = null;
     if (!inputName || inputName === "name" || inputName === "confirmation") return;
     setPoseApplied(false);
@@ -98,14 +104,33 @@ export function SiteRegistrationForm({ projectId, observation, model }: { projec
     } catch (err) { if (request.current.generation === generation) setError(err instanceof Error ? err.message : "Unable to suggest image corners for these references."); }
     finally { if (request.current.generation === generation) setSuggesting(false); }
   }
-  function choosePixel(label: string, pixel: number[]) {
+  function copyReferenceLabels() {
+    const selected = eligibleReferences.find(item => item.id === referenceId); if (!selected) return;
+    invalidatePreview("points"); setConfirmed(false);
+    const ids = selected.result.points.map((_, index) => nextRow + index);
+    setLoadedReferences(Object.fromEntries(selected.result.points.map((point, index) => [ids[index], point])));
+    setRows(ids); setNextRow(nextRow + ids.length);
+    setCameraNotice("Reference labels and IFC vertices copied. Target observed pixels remain blank. Supply or review the target camera and renew coordinate confirmation before matching.");
+  }
+  async function matchPixels() {
+    invalidatePreview(); setError(""); const generation = ++request.current.generation; const abort = new AbortController(); request.current.controller = abort; setMatching(true);
+    try {
+      if (!eligibleReferences.some(item => item.id === referenceId)) throw new Error("Choose a human-verified registration from a different photo of this IFC version.");
+      const form = new FormData(formRef.current!);
+      const calibration = { ...readIntrinsics(form), rotation_world_to_camera: numericJson(form.get("rotation"), true), translation_world_to_camera_m: numericJson(form.get("translation"), false) };
+      const response = await api<SiteMatchPreview>(`/projects/${projectId}/site-registrations/match-pixels/`, { method: "POST", body: JSON.stringify({ reference_registration_id: referenceId, observation_id: observation.id, model_version_id: model.id, calibration, points: readReferences(form) }), signal: abort.signal });
+      if (request.current.generation === generation) setMatches(response);
+    } catch (err) { if (request.current.generation === generation) setError(err instanceof Error ? err.message : "Unable to match reference photo patches."); }
+    finally { if (request.current.generation === generation) setMatching(false); }
+  }
+  function choosePixel(label: string, pixel: number[], matchNote?: string) {
     const form = formRef.current; if (!form) return;
     const id = rows.find(id => (form.elements.namedItem(`label-${id}`) as HTMLInputElement | null)?.value.trim() === label); if (id === undefined) return;
     invalidatePreview(); setPoseApplied(false); setConfirmed(false);
     const source = copiedIntrinsicsSource.current ?? reviewedIntrinsicsSource.current ?? provenance; copiedIntrinsicsSource.current = null; reviewedIntrinsicsSource.current = source;
-    const reviewedSource = `${source} Camera retained for review after an image-corner candidate was manually selected; no pose was fitted to the updated pixels.`;
+    const reviewedSource = `${source} ${matchNote ?? "Camera retained for review after an image-corner candidate was manually selected; no pose was fitted to the updated pixels."}`;
     setProvenance(reviewedSource);
-    setCameraNotice(`Candidate pixel copied only to the chosen point. The camera was retained for manual review; no pose was fitted to the updated pixels. Review the correspondence and camera source, then renew coordinate confirmation or estimate again.${reviewedSource.length > 2000 ? " The calibration source and review note exceed 2000 characters; edit the source explicitly before saving or requesting more corners. No source text was removed." : ""}`);
+    setCameraNotice(`Candidate pixel copied only to the chosen point. The camera was retained for manual review; no pose was fitted to the updated pixels. Review the correspondence and camera source, then renew coordinate confirmation or estimate again.${reviewedSource.length > 2000 ? " The calibration source and review note exceed 2000 characters; edit the source explicitly before saving or requesting more image analysis. No source text was removed." : ""}`);
     for (const [axis, value] of [pixel[0], pixel[1]].entries()) { const input = form.elements.namedItem(`${axis === 0 ? "u" : "v"}-${id}`) as HTMLInputElement | null; if (input) input.value = String(value); }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -122,7 +147,7 @@ export function SiteRegistrationForm({ projectId, observation, model }: { projec
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to calculate and save the supplied calibration registration."); } finally { setBusy(false); }
   }
   return <form ref={formRef} className="panel site-registration-form" aria-label="Create supplied calibration registration" onSubmit={submit} onChange={event => { const target = event.target; invalidatePreview(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement ? target.name : undefined); }}>
-    <h2>Supply calibration and corresponding points</h2><p>Photo observation {observation.ordinal} · IFC {model.ordinal}. Supply a camera or explicitly estimate its pose from known intrinsics and manually labelled IFC points. Optionally inspect image-corner candidates near supplied-camera projections and choose each pixel yourself. Review before using or saving. Automatic IFC/image identity matching is unsupported.</p>
+    <h2>Supply calibration and corresponding points</h2><p>Photo observation {observation.ordinal} · IFC {model.ordinal}. Supply a camera or explicitly estimate its pose from known intrinsics and manually labelled IFC points. Optionally inspect image-corner candidates near supplied-camera projections and choose each pixel yourself. Review before using or saving. Reference-photo patch matching can propose pixels for human review; semantic IFC/image identity recognition remains unsupported.</p>
     <p>Coordinates refer to the sanitized, orientation-applied preview: {observation.photo.width} × {observation.photo.height} pixels. Pixel origin is the top-left; u increases right and v increases down. IFC world coordinates are metres with Z up; camera coordinates are X right, Y down, Z forward.</p>
     <fieldset disabled={busy}><legend>Supplied rectified pinhole calibration</legend>
       <label>Registration name<input name="name" required maxLength={200} /></label>
@@ -131,14 +156,21 @@ export function SiteRegistrationForm({ projectId, observation, model }: { projec
       <label>World-to-camera translation in metres (JSON)<textarea name="translation" required rows={2} placeholder="Paste the supplied 3-value translation as JSON numbers" value={translation} onChange={event => setTranslation(event.target.value)} /></label>
       <label>Calibration source and limitations<textarea name="provenance" required maxLength={2000} rows={3} value={provenance} onChange={event => setProvenance(event.target.value)} /></label>
       <p>Intrinsics must be supplied for an already rectified image. Lens distortion correction and automatic intrinsic calibration are unsupported. Estimated poses use deterministic geometry, require non-coplanar correspondences and do not establish real-world accuracy.</p>
-      <h3>Labelled reference correspondences</h3><p>Enter 4–24 unique saved element/vertex pairs from the catalogue and their reviewed observed preview pixels. Nothing is selected or populated automatically.</p>
-      {rows.map((id, index) => <fieldset key={id} className="registration-point"><legend>Reference point {index + 1}</legend><label>Point {index + 1} label<input name={`label-${id}`} required maxLength={100} /></label><label>Point {index + 1} IFC element<select name={`element-${id}`} required defaultValue=""><option value="">Choose the saved element</option>{model.snapshot.elements.map(element => <option key={element.id} value={element.id}>{element.name} · {element.id}</option>)}</select></label><div className="field-grid"><label>Point {index + 1} vertex index<input name={`vertex-${id}`} type="text" inputMode="numeric" required /></label><label>Point {index + 1} observed u (px)<input name={`u-${id}`} type="text" inputMode="decimal" required /></label><label>Point {index + 1} observed v (px)<input name={`v-${id}`} type="text" inputMode="decimal" required /></label></div><button type="button" className="secondary" disabled={rows.length <= 4} onClick={() => { invalidatePreview("points"); setRows(current => current.filter(row => row !== id)); }}>Remove reference point {index + 1}</button></fieldset>)}
+      <h3>Labelled reference correspondences</h3><p>Enter 4–24 unique saved element/vertex pairs from the catalogue and their reviewed observed preview pixels. Reference labels can be copied explicitly from a reviewed registration; observed pixels require manual entry or an explicitly selected proposal.</p>
+      {rows.map((id, index) => <fieldset key={id} className="registration-point"><legend>Reference point {index + 1}</legend><label>Point {index + 1} label<input name={`label-${id}`} defaultValue={loadedReferences[id]?.label ?? ""} required maxLength={100} /></label><label>Point {index + 1} IFC element<select name={`element-${id}`} required defaultValue={loadedReferences[id]?.element_id ?? ""}><option value="">Choose the saved element</option>{model.snapshot.elements.map(element => <option key={element.id} value={element.id}>{element.name} · {element.id}</option>)}</select></label><div className="field-grid"><label>Point {index + 1} vertex index<input name={`vertex-${id}`} defaultValue={loadedReferences[id]?.vertex_index ?? ""} type="text" inputMode="numeric" required /></label><label>Point {index + 1} observed u (px)<input name={`u-${id}`} type="text" inputMode="decimal" required /></label><label>Point {index + 1} observed v (px)<input name={`v-${id}`} type="text" inputMode="decimal" required /></label></div><button type="button" className="secondary" disabled={rows.length <= 4} onClick={() => { invalidatePreview("points"); setRows(current => current.filter(row => row !== id)); }}>Remove reference point {index + 1}</button></fieldset>)}
       <button type="button" className="secondary" disabled={rows.length >= 24} onClick={() => { invalidatePreview("points"); setRows(current => [...current, nextRow]); setNextRow(current => current + 1); }}>Add reference point</button>
       <label className="scope-confirm"><input name="confirmation" type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I confirm that the supplied calibration inputs and manually observed points use this sanitized preview coordinate system, and I will review any estimated pose before saving.</label>
-      <button type="button" className="secondary" disabled={suggesting || estimating} onClick={suggestPixels}>{suggesting ? "Finding image corners…" : "Suggest image pixels"}</button>
+      <h3>Match from a reviewed reference photo</h3>
+      <label>Verified reference registration<select name="reference_registration_id" value={referenceId} onChange={event => setReferenceId(event.target.value)}><option value="">Choose a reviewed reference photo</option>{eligibleReferences.map(item => <option key={item.id} value={item.id}>Registration {item.ordinal} · {item.name}</option>)}</select></label>
+      <button type="button" className="secondary" disabled={!referenceId || estimating || suggesting || matching} onClick={copyReferenceLabels}>Copy reference labels</button>
+      <p>Select a human-verified registration for a different photo of this same IFC version. Use registration history pagination to find older sources. Copying labels replaces the form's reference rows and clears their observed pixels. Supply a close target camera; matching compares 15 px grayscale patches within 12 px of its projections. Large view changes and occlusions are unsupported; similarity scores are not confidence.</p>
+      <button type="button" className="secondary" disabled={!referenceId || estimating || suggesting || matching} onClick={matchPixels}>{matching ? "Matching reference patches…" : "Preview reference photo matches"}</button>
+      {matches && matchingReferenceCurrent && <SitePhotoMatchPreview projectId={projectId} observationId={observation.id} matches={matches} onChoose={choosePixel} />}
+      {matches && !matchingReferenceCurrent && <p role="status">The reference review has changed. Refresh the registration sources before using a proposal.</p>}
+      <button type="button" className="secondary" disabled={suggesting || estimating || matching} onClick={suggestPixels}>{suggesting ? "Finding image corners…" : "Suggest image pixels"}</button>
       <p>Optional local corner detection requires a complete supplied camera, confirmed preview coordinates and labelled IFC vertex references. Observed pixels can remain blank. Candidates within 12 px of each projection are unselected suggestions; the nearest feature is not a confirmed match.</p>
       {suggestions && <SiteCornerSuggestionPreview projectId={projectId} observationId={observation.id} suggestions={suggestions} onChoose={choosePixel} />}
-      <button type="button" className="secondary" disabled={estimating || rows.length < 6} onClick={estimatePose}>{estimating ? "Estimating camera pose…" : "Preview estimated camera pose"}</button>
+      <button type="button" className="secondary" disabled={estimating || suggesting || matching || rows.length < 6} onClick={estimatePose}>{estimating ? "Estimating camera pose…" : "Preview estimated camera pose"}</button>
       <p>Optional pose estimation needs 6–24 non-coplanar reference points and the supplied intrinsics. It does not use the rotation or translation fields and saves nothing.</p>
       {preview && <section aria-label="Unsaved camera pose preview"><h3>Estimated camera preview · human review required</h3><p>Not saved. {preview.fit_point_count} manually supplied points fitted this camera. Residuals are fitting diagnostics, not independent accuracy measurements.</p>
         <SiteRegistrationOverlay preview registration={{ project_id: projectId, observation_id: observation.id, result: preview.result, provenance: preview.provenance }} />
@@ -148,6 +180,6 @@ export function SiteRegistrationForm({ projectId, observation, model }: { projec
         <ul>{preview.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul><button type="button" className="secondary" onClick={useEstimatedCamera}>Use estimated camera</button>
       </section>}
       {poseApplied && <p role="status">Estimated camera copied into the form. Review the camera and renew coordinate confirmation, then explicitly save the registration.</p>}{cameraNotice && <p role="status">{cameraNotice}</p>}
-    </fieldset><FormError id="registration-create-error" message={error} /><button disabled={busy || estimating || suggesting}>{busy ? "Projecting and saving registration…" : "Project and save registration"}</button>
+    </fieldset><FormError id="registration-create-error" message={error} /><button disabled={busy || estimating || suggesting || matching}>{busy ? "Projecting and saving registration…" : "Project and save registration"}</button>
   </form>;
 }

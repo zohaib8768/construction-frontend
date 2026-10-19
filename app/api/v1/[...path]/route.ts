@@ -10,6 +10,11 @@ async function proxy(request: NextRequest, context: { params: Promise<{path: str
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)
     && path[2] === "assistant" && (path.length === 3 || (path.length === 4 && path[3] === "briefs"))
     && request.nextUrl.pathname === `/api/v1/projects/${projectId}/assistant/${path.length === 4 ? "briefs/" : ""}`;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const exactProjectPost = request.method === "POST" && path[0] === "projects" && uuid.test(projectId)
+    && request.nextUrl.pathname === `/api/v1/${path.join("/")}/`;
+  const candidateReviewPost = exactProjectPost && path.length === 4
+    && path[2] === "site-registrations" && path[3] === "review-candidates";
   const target = `${process.env.API_INTERNAL_URL || "http://api:8000"}/api/v1/${path.map(encodeURIComponent).join("/")}${request.nextUrl.pathname.endsWith("/") ? "/" : ""}${request.nextUrl.search}`;
   const headers = new Headers();
   for (const name of ["cookie", "content-type", "origin", "x-csrf-token", "content-length"]) {
@@ -21,7 +26,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{path: str
       method: request.method, headers,
       body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
       duplex: "half",
-      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(assistantPost ? 130000 : 30000),
+      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(assistantPost || candidateReviewPost ? 130000 : 30000),
     } as RequestInit & {duplex: string});
     const output = new Headers({"Cache-Control": "no-store"});
     for (const name of ["content-type", "content-disposition", "content-security-policy", "x-request-id", "x-content-type-options", "x-report-sha256", "x-content-sha256"]) {

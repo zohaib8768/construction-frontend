@@ -8,7 +8,7 @@ import { RegistrationSourcePicker } from "@/components/site-registration-sources
 import { ApiError } from "@/lib/api";
 import type { IfcModel } from "@/lib/ifc-types";
 import type { SiteObservation } from "@/lib/site-observation-types";
-import type { SiteRegistration, SiteRegistrationReview, ReferenceVertices, SitePosePreview } from "@/lib/site-registration-types";
+import type { SiteRegistration, SiteRegistrationReview, ReferenceVertices, SitePosePreview, SiteMatchPreview } from "@/lib/site-registration-types";
 
 const { api, serverApi, push, refresh } = vi.hoisted(() => ({ api: vi.fn(), serverApi: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/api", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/api")>(), api }));
@@ -206,4 +206,60 @@ test("candidate selection keeps the original near-limit intrinsics source for a 
 });
 test("candidate review keeps long manual source text intact and explains the source limit", async () => {
   const source = `Synthetic source ${"q".repeat(1900)}`; api.mockResolvedValue(cornerSuggestions); render(<SiteRegistrationForm projectId="project" observation={photo} model={model} />); fillRegistration(); fireEvent.change(screen.getByLabelText("Calibration source and limitations"), { target: { value: source } }); suggest(); fireEvent.click(await screen.findByRole("button", { name: "Use candidate 1 for P1" })); expect((screen.getByLabelText("Calibration source and limitations") as HTMLTextAreaElement).value).toContain(source); expect(screen.getByRole("status")).toHaveTextContent("No source text was removed"); expect(api).toHaveBeenCalledTimes(1);
+});
+
+const referenceRegistration: SiteRegistration = { ...registration, id: "reference", observation_id: "source-photo", review_status: "verified", latest_review_id: "verified-review" };
+const photoMatches: SiteMatchPreview = {
+  engine_version: "sitetwin-patch-match/2.0.0", calibration, provenance: registration.provenance,
+  reference: { registration_id: "reference", registration_hash: "reference-hash", review_id: "verified-review", review_hash: "review-hash", observation_id: "source-photo", provenance: registration.provenance },
+  parameters: { patch_size_px: 15, search_radius_px: 12, min_stddev: 0.02, min_correlation: 0.85, min_peak_gap: 0.05, peak_separation_px: 3, boundary_distance_px: 11, reference_sampling_scales: [0.8, 1, 1.25], reference_sampling_angles_deg: [-15, 0, 15] },
+  points: registration.result.points.map(point => ({ label: point.label, element_id: point.element_id, vertex_index: point.vertex_index, world_point_m: point.world_point_m, reference_pixel: point.observed_pixel, projected_pixel: point.projected_pixel, observed_pixel: [51, 38], best_pixel: [51, 38], correlation: 0.98, alternative_correlation: 0.4, peak_gap: 0.58, shared_with_labels: [], sampling_scale: 1, sampling_angle_deg: 0, status: "proposed" })),
+  persisted: false, review_status: "needs_review", limitations: ["Synthetic matching diagnostics; real-site accuracy remains unverified."],
+};
+function renderMatcher() { return render(<SiteRegistrationForm projectId="project" observation={photo} model={model} referenceRegistrations={[referenceRegistration]} />); }
+function matchPhotos() { fireEvent.click(screen.getByRole("button", { name: "Preview reference photo matches" })); }
+function selectReference() { fireEvent.change(screen.getByLabelText("Verified reference registration"), { target: { value: "reference" } }); }
+
+test("matching has no implicit API call and only offers verified same-model different-photo sources", () => {
+  render(<SiteRegistrationForm projectId="project" observation={photo} model={model} referenceRegistrations={[registration, referenceRegistration, { ...referenceRegistration, id: "wrong-model", model_version_id: "other" }, { ...referenceRegistration, id: "same-photo", observation_id: "photo" }]} />);
+  expect(within(screen.getByLabelText("Verified reference registration")).getAllByRole("option")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Preview reference photo matches" })).toBeDisabled(); expect(api).not.toHaveBeenCalled();
+});
+test("copying reference labels is explicit and clears observed pixels and confirmation", () => {
+  renderMatcher(); fillRegistration(); selectReference(); fireEvent.click(screen.getByRole("button", { name: "Copy reference labels" }));
+  expect(screen.getByLabelText("Point 1 label")).toHaveValue("P1"); expect(screen.getByLabelText("Point 4 vertex index")).toHaveValue("3");
+  expect(screen.getByLabelText("Point 1 observed u (px)")).toHaveValue(""); expect(screen.getByLabelText("Point 4 observed v (px)")).toHaveValue(""); expect(screen.getByRole("checkbox")).not.toBeChecked(); expect(api).not.toHaveBeenCalled();
+});
+test("matching sends only reviewed reference identity, camera and native references, never target measurements", async () => {
+  api.mockResolvedValue(photoMatches); renderMatcher(); fillRegistration(); selectReference(); matchPhotos();
+  const region = await screen.findByRole("region", { name: "Unsaved reference photo matches" }); expect(region).toHaveTextContent("Pixels have not been copied"); expect(region).toHaveTextContent("not confidence"); expect(within(region).getByRole("columnheader", { name: "Reference sampling" })).toBeInTheDocument(); expect(within(region).getAllByText("1× / 0°")).toHaveLength(4);
+  expect(api.mock.calls[0][0]).toBe("/projects/project/site-registrations/match-pixels/");
+  const payload = JSON.parse(api.mock.calls[0][1].body); expect(payload.reference_registration_id).toBe("reference"); expect(payload.calibration).toEqual(calibration); expect(payload.points[0]).toEqual({ label: "P1", element_id: "element", vertex_index: 0 });
+  expect(screen.getByLabelText("Point 1 observed u (px)")).toHaveValue("48"); expect(push).not.toHaveBeenCalled(); expect(api).toHaveBeenCalledTimes(1);
+});
+test("using one match copies only its pixel, retains camera, pins reference provenance and requires fresh confirmation", async () => {
+  api.mockResolvedValue(photoMatches); renderMatcher(); fillRegistration(); selectReference(); matchPhotos(); fireEvent.click(await screen.findByRole("button", { name: "Use proposed pixel for P1" }));
+  expect(screen.getByLabelText("Point 1 observed u (px)")).toHaveValue("51"); expect(screen.getByLabelText("Point 2 observed u (px)")).toHaveValue("48");
+  expect(screen.getByLabelText("World-to-camera translation in metres (JSON)")).toHaveValue(JSON.stringify(calibration.translation_world_to_camera_m)); expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect((screen.getByLabelText("Calibration source and limitations") as HTMLTextAreaElement).value).toContain("reference-hash"); expect(screen.queryByRole("region", { name: "Unsaved reference photo matches" })).not.toBeInTheDocument();
+  submit(); expect(await screen.findByRole("alert")).toHaveTextContent("Confirm that"); expect(api).toHaveBeenCalledTimes(1);
+});
+test.each(["Point 1 vertex index", "Horizontal focal length fx (px)", "World-to-camera translation in metres (JSON)", "Verified reference registration"])("editing %s cancels late matching results", async label => {
+  let resolve!: (result: SiteMatchPreview) => void; api.mockImplementationOnce(() => new Promise<SiteMatchPreview>(done => { resolve = done; })); renderMatcher(); fillRegistration(); selectReference(); matchPhotos();
+  const signal = api.mock.calls[0][1].signal as AbortSignal; fireEvent.change(screen.getByLabelText(label), { target: { value: label === "Verified reference registration" ? "" : "17" } }); expect(signal.aborted).toBe(true);
+  await act(async () => resolve(photoMatches)); expect(screen.queryByRole("region", { name: "Unsaved reference photo matches" })).not.toBeInTheDocument(); expect(push).not.toHaveBeenCalled();
+});
+test("weak, ambiguous and conflicting matches expose diagnostics without use actions", async () => {
+  api.mockResolvedValue({ ...photoMatches, points: photoMatches.points.map((point, index) => ({ ...point, observed_pixel: null, status: ["weak_match", "ambiguous", "conflict", "reference_low_texture"][index] })) }); renderMatcher(); fillRegistration(); selectReference(); matchPhotos();
+  const region = await screen.findByRole("region", { name: "Unsaved reference photo matches" }); expect(within(region).queryByRole("button")).not.toBeInTheDocument(); expect(within(region).getAllByText("Manual input required")).toHaveLength(4);
+});
+test("failed matching preserves manual input and never writes or navigates", async () => {
+  api.mockRejectedValue(new ApiError("Choose a currently human-verified reference registration", 409)); renderMatcher(); fillRegistration(); selectReference(); matchPhotos();
+  expect(await screen.findByRole("alert")).toHaveTextContent("human-verified"); expect(screen.getByLabelText("Point 1 observed u (px)")).toHaveValue("48"); expect(api).toHaveBeenCalledTimes(1); expect(push).not.toHaveBeenCalled();
+});
+
+test("a changed or rejected reference review hides prior match actions", async () => {
+  api.mockResolvedValue(photoMatches); const view = renderMatcher(); fillRegistration(); selectReference(); matchPhotos(); await screen.findByRole("button", { name: "Use proposed pixel for P1" });
+  view.rerender(<SiteRegistrationForm projectId="project" observation={photo} model={model} referenceRegistrations={[{ ...referenceRegistration, review_status: "rejected", latest_review_id: "new-review" }]} />);
+  expect(screen.queryByRole("region", { name: "Unsaved reference photo matches" })).not.toBeInTheDocument(); expect(screen.getByRole("status")).toHaveTextContent("reference review has changed"); expect(screen.getByLabelText("Point 1 observed u (px)")).toHaveValue("48");
 });

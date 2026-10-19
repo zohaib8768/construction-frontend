@@ -170,3 +170,7 @@ textarea { font: inherit; padding: 10px; border: 1px solid #d3ddd7; border-radiu
 .registration-overlay img { display: block; width: 100%; height: auto; }
 .registration-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
 .registration-overlay-figure figcaption { margin-top: 12px; font-size: 13px; }
+
+.site-candidate-review { min-width: 0; overflow-wrap: anywhere; }
+.site-candidate-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.site-candidate-review select { min-width: 0; }
