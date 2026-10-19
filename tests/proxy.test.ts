@@ -9,7 +9,12 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 test.each([
   ["POST", ["projects", projectId, "assistant"], 130000],
   ["POST", ["projects", projectId, "assistant", "briefs"], 130000],
+  ["POST", ["projects", projectId, "ifc-models", projectId, "edit-preview"], 130000],
+  ["POST", ["projects", projectId, "ifc-models", projectId, "edits"], 130000],
   ["POST", ["projects", projectId, "site-registrations", "review-candidates"], 130000],
+  ["GET", ["projects", projectId, "ifc-models", projectId, "edits"], 30000],
+  ["POST", ["projects", projectId, "ifc-models", "invalid", "edits"], 30000],
+  ["POST", ["projects", projectId, "ifc-models", projectId, "edits", "extra"], 30000],
   ["POST", ["projects", projectId, "site-registrations", "review-candidates", "extra"], 30000],
   ["GET", ["projects", projectId, "assistant"], 30000],
   ["POST", ["projects", projectId, "assistant", "status"], 30000],

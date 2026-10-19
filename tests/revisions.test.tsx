@@ -142,3 +142,11 @@ test("review pagination pins the selected comparison and historical report witho
   expect(screen.getByRole("link", { name: "Earlier reviews" })).toHaveAttribute("href", "?rp=0&review=review-outside-page&comparison=comparison"); expect(screen.getByRole("link", { name: "Later reviews" })).toHaveAttribute("href", "?rp=2&review=review-outside-page&comparison=comparison");
   expect(screen.getByRole("link", { name: "Download selected review JSON" })).toHaveAttribute("href", "/api/v1/projects/project/ifc-comparisons/comparison/report/?format=json&review_id=review-outside-page"); expect(screen.getByRole("form", { name: "Review IFC comparison" })).toHaveTextContent("Expected latest review: review-latest");
 });
+
+test("a frozen source placement edit remains visible even when attribute counts exclude geometry", () => {
+  const edited = {...comparison, result:{...comparison.result, after:{...comparison.result.after, parent_version_id:"before", snapshot:{...comparison.result.after.snapshot, original_input:{edit_provenance:{translation_m:[1,0.5,0],proof_hash:"native-proof",review_status:"needs_review"}}}}}};
+  render(<RevisionResults comparison={edited}/>);
+  const evidence=screen.getByRole("complementary",{name:"After retained native edit evidence"});
+  expect(evidence).toHaveTextContent("counts exclude placement");expect(evidence).toHaveTextContent("native-proof");
+  expect(within(evidence).getByRole("button",{name:"Download professional handoff JSON"})).toBeInTheDocument();
+});

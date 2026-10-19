@@ -47,3 +47,27 @@ test("licensed architecture exposes partial geometry and maps authored IFC quant
   const pendingDownload = page.waitForEvent("download"); await page.getByRole("link", { name: "Download BOQ CSV" }).click(); const csv = readFileSync((await (await pendingDownload).path())!, "utf8"); expect(csv).toContain(model.id); expect(csv).toContain(quantity.id); expect(csv).toContain("ifc"); expect(csv).toContain(estimate.priced_subtotal);
   const unchanged = await page.evaluate(async ({ projectId, modelId }) => (await fetch(`/api/v1/projects/${projectId}/ifc-models/${modelId}/`)).json(), { projectId, modelId: model.id }); expect(unchanged).toEqual(model); await page.reload(); await expect(page.getByTestId("priced-subtotal")).toContainText(estimate.priced_subtotal);
 });
+
+test("reviewed column translation creates a native immutable revision and professional handoff", async ({page}) => {
+  test.setTimeout(120000);const projectId=await workspace(page);const {model}=await importModel(page,projectId,column,"Licensed column edit source");
+  const originalHash=model.source_hash;
+  await page.getByLabel("Column to translate").selectOption(model.snapshot.elements[0].id);
+  await page.getByLabel("World X translation (m)").fill("1");await page.getByLabel("World Y translation (m)").fill("0.5");
+  const pendingPreview=page.waitForResponse(r=>r.url().endsWith("/edit-preview/"));await page.getByRole("button",{name:"Preview native translation",exact:true}).click();const previewResponse=await pendingPreview;expect(previewResponse.status()).toBe(200);const report=await previewResponse.json();expect(report.status).toBe("validated");expect(report.validation.selected_volume_before_m3).toBe(report.validation.selected_volume_after_m3);
+  await expect(page.getByRole("region",{name:"Native IFC edit preview"})).toContainText("Needs professional review");
+  const before=await page.evaluate(async projectId=>(await fetch(`/api/v1/projects/${projectId}/ifc-models/`)).json(),projectId);expect(before.total).toBe(1);
+  await page.getByLabel("Revision review reason").fill("Synthetic acceptance: move isolated column by 1m X and 0.5m Y; request professional review");await page.getByLabel(/I reviewed this exact translation/).check();
+  const pendingApply=page.waitForResponse(r=>r.url().endsWith("/edits/"));await page.getByRole("button",{name:"Create separate IFC revision",exact:true}).click();const applied=await pendingApply;expect(applied.status()).toBe(202);const job=await applied.json();
+  await expect(page.getByTestId("ifc-job-status")).toHaveText("completed",{timeout:60000});
+  await expect(page.getByRole("region",{name:"IFC edit professional handoff"})).toBeVisible();
+  const state=await page.evaluate(async ({projectId,modelId,jobId})=>{
+    const original=await (await fetch(`/api/v1/projects/${projectId}/ifc-models/${modelId}/`)).json();const latest=await (await fetch(`/api/v1/projects/${projectId}/ifc-jobs/${jobId}/`)).json();const child=await (await fetch(`/api/v1/projects/${projectId}/ifc-models/${latest.model_version_id}/`)).json();
+    return {original,child};
+  },{projectId,modelId:model.id,jobId:job.id});
+  expect(state.original.source_hash).toBe(originalHash);expect(state.child.parent_version_id).toBe(model.id);expect(state.child.source_hash).toBe(report.output_hash);expect(state.child.snapshot.original_input.edit_provenance.proof_hash).toBe(report.proof_hash);
+  const pendingDownload=page.waitForEvent("download");await page.getByRole("button",{name:"Download professional handoff JSON"}).click();const handoff=JSON.parse(readFileSync((await(await pendingDownload).path())!,"utf8"));expect(handoff.model_version_id).toBe(state.child.id);expect(handoff.structural_analysis).toBe("unsupported");expect(handoff.review_status).toBe("needs_review");
+  await page.setViewportSize({width:390,height:844});await page.getByText("Retained immutable native edit proof",{exact:true}).click();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);await page.screenshot({path:test.info().outputPath("ifc-edit-mobile.png")});
+  await page.getByRole("link",{name:"Compare this edit with its source"}).click();await expect(page).toHaveURL(new RegExp(`before=${model.id}&after=${state.child.id}`));await expect(page.getByRole("heading",{name:"Compare two saved IFC revisions",exact:true})).toBeVisible();
+  await expect(page.getByLabel("Before IFC version")).toHaveValue(model.id);await expect(page.getByLabel("After IFC version")).toHaveValue(state.child.id);await page.getByLabel("Comparison name").fill("Synthetic native placement review");const pendingComparison=page.waitForResponse(r=>r.url().endsWith("/ifc-comparisons/")&&r.request().method()==="POST");await page.getByRole("button",{name:"Compare and save IFC revisions",exact:true}).click();const compared=await pendingComparison;expect(compared.status()).toBe(201);const comparison=await compared.json();expect(comparison.review_status).toBe("needs_review");expect(comparison.result.after.snapshot.original_input.edit_provenance.proof_hash).toBe(report.proof_hash);await expect(page.getByRole("complementary",{name:"After retained native edit evidence"})).toContainText("counts exclude placement");await expect(page.getByTestId("revision-review-status")).toHaveText("needs review");
+
+});

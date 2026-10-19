@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { IfcEditHandoff } from "@/components/ifc-placement-edit";
 import { revisionCategories, type RevisionCategory, type RevisionComparison, type RevisionEntry } from "@/lib/revision-types";
 import type { IfcModel } from "@/lib/ifc-types";
 
@@ -15,6 +16,11 @@ function SourceWarnings({ source, label }: { source: IfcModel; label: string }) 
     {source.warnings.length > 0 ? source.warnings.map((warning, index) => <p key={`warning-${index}`}>{warning}</p>) : <p>No retained import warnings.</p>}
     {[...source.snapshot.assumptions, ...source.snapshot.exclusions].map((text, index) => <p key={`limit-${index}`}>{text}</p>)}
   </details>;
+}
+
+function SourceEditEvidence({source,label}: {source:IfcModel;label:string}) {
+  const proof=source.snapshot.original_input?.edit_provenance;
+  return proof == null ? null : <aside className="ifc-placement-edit" aria-label={`${label} retained native edit evidence`}><p className="notice">This source contains a native placement edit relative to its own parent. Attribute/quantity entry counts exclude placement; inspect the retained proof and original IFC sources before review. No structural analysis is provided.</p><IfcEditHandoff model={source}/><details><summary>{label} retained native edit proof</summary><pre>{JSON.stringify(proof,null,2)}</pre></details></aside>;
 }
 
 function QuantityContext({ source, pointer, side }: { source: IfcModel; pointer: string | null; side: "before" | "after" }) {
@@ -39,8 +45,8 @@ export function RevisionResults({ comparison }: { comparison: RevisionComparison
   const [category, setCategory] = useState<RevisionCategory | "all">("all"); const result = comparison.result;
   return <section className="panel revision-results" id="ifc-comparison" aria-label="Saved IFC revision comparison">
     <div className="section-title"><h2>IFC comparison {comparison.ordinal} · {comparison.name}</h2><span className="badge">{comparison.review_status.replaceAll("_", " ")}</span></div>
-    <p className="notice">Saved IFC record comparison · human review required. Unique GUID correspondence does not establish geometric equivalence, engineering correctness or complete model coverage. Geometry diff and edits are unsupported.</p>
-    <div className="revision-sources"><div><h3>Before IFC version</h3><a href={`/projects/${comparison.project_id}/ifc?model=${result.before.id}`}>IFC {result.before.ordinal} · {result.before.name}</a><p>Source hash: {result.before.source_hash}<br />Snapshot hash: {result.before.snapshot.content_hash}</p><SourceWarnings source={result.before} label="Before" /></div><div><h3>After IFC version</h3><a href={`/projects/${comparison.project_id}/ifc?model=${result.after.id}`}>IFC {result.after.ordinal} · {result.after.name}</a><p>Source hash: {result.after.source_hash}<br />Snapshot hash: {result.after.snapshot.content_hash}</p><SourceWarnings source={result.after} label="After" /></div></div>
+    <p className="notice">Saved IFC record comparison · human review required. Unique GUID correspondence does not establish geometric equivalence, engineering correctness or complete model coverage. This comparison excludes placement/geometry differences and does not perform edits.</p>
+    <div className="revision-sources"><div><h3>Before IFC version</h3><a href={`/projects/${comparison.project_id}/ifc?model=${result.before.id}`}>IFC {result.before.ordinal} · {result.before.name}</a><p>Source hash: {result.before.source_hash}<br />Snapshot hash: {result.before.snapshot.content_hash}</p><SourceWarnings source={result.before} label="Before" /><SourceEditEvidence source={result.before} label="Before" /></div><div><h3>After IFC version</h3><a href={`/projects/${comparison.project_id}/ifc?model=${result.after.id}`}>IFC {result.after.ordinal} · {result.after.name}</a><p>Source hash: {result.after.source_hash}<br />Snapshot hash: {result.after.snapshot.content_hash}</p><SourceWarnings source={result.after} label="After" /><SourceEditEvidence source={result.after} label="After" /></div></div>
     <dl className="details revision-counts">{revisionCategories.map(key => <div key={key}><dt>{key}</dt><dd data-testid={`revision-count-${key}`}>{result.counts[key]}</dd></div>)}<div><dt>Before / after elements</dt><dd>{result.counts.before_elements} / {result.counts.after_elements}</dd></div><div><dt>Matched pairs</dt><dd>{result.counts.matched_pairs}</dd></div></dl>
     {result.approval_blockers.length > 0 && <p className="error">Approval blocked: {result.approval_blockers.join(", ")}. Matching requires corrected source data and a new immutable comparison.</p>}
     <p data-testid="revision-recalculation">{result.recalculation_required ? "Explicit cost and schedule recalculation is required before claiming an impact." : "No automatic cost or schedule impact was calculated."} This comparison contains no revised estimate or schedule results.</p>

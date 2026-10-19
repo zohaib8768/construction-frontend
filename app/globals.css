@@ -176,3 +176,8 @@ textarea { font: inherit; padding: 10px; border: 1px solid #d3ddd7; border-radiu
 .site-candidate-review select { min-width: 0; }
 .predictive-research { min-width: 0; overflow-wrap: anywhere; }
 .predictive-research pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+
+.ifc-placement-edit { min-width: 0; overflow-wrap: anywhere; }
+.ifc-placement-edit pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.ifc-placement-edit fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ifc-placement-edit select { min-width: 0; max-width: 100%; }

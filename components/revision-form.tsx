@@ -22,7 +22,7 @@ export function RevisionForm({ projectId, models, beforeId = "", afterId = "" }:
     <label>Comparison name<input name="name" required maxLength={200} /></label>
     <div className="field-grid"><label>Before IFC version<select name="before" required defaultValue={beforeId}><option value="">Choose before IFC version</option>{models.map(model => <option key={model.id} value={model.id}>IFC {model.ordinal} · {model.name}</option>)}</select></label>
       <label>After IFC version<select name="after" required defaultValue={afterId}><option value="">Choose after IFC version</option>{models.map(model => <option key={model.id} value={model.id}>IFC {model.ordinal} · {model.name}</option>)}</select></label></div>
-    <p className="notice">Geometry edits, geometric equivalence, manual matching and automatic cost/schedule changes are unsupported. Any cost or schedule impact requires an explicit separate calculation and review.</p>
+    <p className="notice">This comparison excludes placement/geometry differences, geometric equivalence, manual matching and automatic cost/schedule changes. Any cost or schedule impact requires an explicit separate calculation and review.</p>
     {error && <p role="alert" className="error">{error}</p>}<button disabled={busy || models.length < 2}>{busy ? "Comparing saved IFC records…" : "Compare and save IFC revisions"}</button>
   </form>;
 }
