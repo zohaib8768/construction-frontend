@@ -58,6 +58,10 @@ test("reviewed column translation creates a native immutable revision and profes
   const before=await page.evaluate(async projectId=>(await fetch(`/api/v1/projects/${projectId}/ifc-models/`)).json(),projectId);expect(before.total).toBe(1);
   await page.getByLabel("Revision review reason").fill("Synthetic acceptance: move isolated column by 1m X and 0.5m Y; request professional review");await page.getByLabel(/I reviewed this exact translation/).check();
   const pendingApply=page.waitForResponse(r=>r.url().endsWith("/edits/"));await page.getByRole("button",{name:"Create separate IFC revision",exact:true}).click();const applied=await pendingApply;expect(applied.status()).toBe(202);const job=await applied.json();
+  // The displayed status may still belong to the initial import while React updates.
+  await expect.poll(async()=>page.evaluate(async ({projectId,jobId})=>(await(await fetch(`/api/v1/projects/${projectId}/ifc-jobs/${jobId}/`)).json()).status,{projectId,jobId:job.id}),{timeout:60000}).toBe("completed");
+  const completed=await page.evaluate(async ({projectId,jobId})=>(await fetch(`/api/v1/projects/${projectId}/ifc-jobs/${jobId}/`)).json(),{projectId,jobId:job.id});
+  await expect(page).toHaveURL(new RegExp(`model=${completed.model_version_id}`),{timeout:30000});
   await expect(page.getByTestId("ifc-job-status")).toHaveText("completed",{timeout:60000});
   await expect(page.getByRole("region",{name:"IFC edit professional handoff"})).toBeVisible();
   const state=await page.evaluate(async ({projectId,modelId,jobId})=>{

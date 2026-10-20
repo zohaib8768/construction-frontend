@@ -1,3 +1,4 @@
+import { agentTool, confirmAgentTool, startProjectConversation } from "./helpers/agent";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
@@ -175,24 +176,22 @@ test("synthetic case study: guided concept to exact scenario, evidence and repor
       provenance.scenario = { content_hash: saved.content_hash, engine_version: saved.engine_version, report_version: saved.report_version }; return saved;
     });
     await stage("saved_evidence_and_optional_ai_ui", async () => {
-      await page.goto(`${base}/assistant`); await page.getByLabel("Assistant evidence source").selectOption(`scenario:${scenario.id}`);
-      const pending = page.waitForResponse(response => response.url().includes("/assistant/evidence/?") && response.request().method() === "GET");
-      await page.getByRole("button", { name: "View saved evidence", exact: true }).click(); const response = await pending; expect(response.status()).toBe(200);
-      const evidence: EvidenceBundle = await response.json();
+      await startProjectConversation(page, base.split("/").at(-1)!);
+      const evidence: EvidenceBundle = (await agentTool(page, "GET", "/assistant/evidence/", {query: {kind: "scenario", id: scenario.id}})).result.data;
       const delta = evidence.facts.find(fact => fact.value === fixture.expected.scenario.priced_subtotal_delta && fact.unit === "PKR" && fact.citation.field.endsWith("/delta"))!;
       expect(delta).toBeDefined(); expect(delta.citation.source_hash).toBe(scenario.content_hash);
-      const fact = page.getByTestId(`assistant-evidence-${delta.id}`); await expect(fact).toContainText(`${fixture.expected.scenario.priced_subtotal_delta} PKR`);
+      const fact = page.getByTestId(`assistant-evidence-${delta.id}`).first(); await expect(fact).toContainText(`${fixture.expected.scenario.priced_subtotal_delta} PKR`);
       await expect(fact.getByRole("link")).toHaveAttribute("href", `${base}/scenarios?scenario=${scenario.id}#scenario-metric-cost:priced_subtotal`);
       provenance.evidence = { evidence_hash: evidence.evidence_hash, tool_version: evidence.tool_version, truncated: evidence.truncated };
       observed.saved_evidence = { delta: delta.value, unit: delta.unit, status: delta.status, source_hash_matches_scenario: true };
-      ai.provider_status = await page.getByTestId("assistant-status").innerText();
+      const status = (await agentTool(page, "GET", "/assistant/status/", {})).result.data;
+      ai.provider_status = status.message;
       if (process.env.P08_LIVE_AI === "1") {
-        await expect(page.getByTestId("assistant-configured-provider"), "Legacy P08_LIVE_AI evaluation requires AI_PROVIDER=ollama").toContainText("Provider: Ollama");
-        expect(ai.provider_status, "Opted-in local AI must be available").toBe("Available"); const ids = new Set(evidence.facts.map(value => value.id));
-        await page.getByLabel("Assistant question").fill("Explain the saved priced subtotal change and its recorded contributors, preserving missingness.");
-        const pendingAnswer = page.waitForResponse(response => response.url().endsWith("/assistant/") && response.request().method() === "POST", { timeout: 130_000 });
-        const aiStart = performance.now(); await page.getByRole("button", { name: "Ask project assistant", exact: true }).click(); const answerResponse = await pendingAnswer; expect(answerResponse.status()).toBe(201);
-        const answer: AssistantInteraction = await answerResponse.json(); expect(answer.claims.some(value => value.id === delta.id)).toBe(true); expect(answer.claims.every(value => ids.has(value.id))).toBe(true);
+        expect(status.provider, "Legacy P08_LIVE_AI evaluation requires AI_PROVIDER=ollama").toBe("ollama");
+        expect(status.available, "Opted-in local AI must be available").toBe(true); const ids = new Set(evidence.facts.map(value => value.id));
+        await agentTool(page, "POST", "/assistant/", {body: {question: "Explain the saved priced subtotal change and its recorded contributors, preserving missingness.", source: {kind: "scenario", id: scenario.id}}});
+        const aiStart = performance.now(); const answerEvent = await confirmAgentTool(page);
+        const answer: AssistantInteraction = answerEvent.result.data; expect(answer.claims.some(value => value.id === delta.id)).toBe(true); expect(answer.claims.every(value => ids.has(value.id))).toBe(true);
         Object.assign(ai, { status: "completed", wall_ms: Math.round(performance.now() - aiStart), model_digest: answer.provider.model_digest, prompt_version: answer.provider.prompt_version, input_tokens: answer.provider.input_tokens, output_tokens: answer.provider.output_tokens, provider_duration_ms: answer.provider.duration_ms });
       }
       await fact.getByRole("link").click(); await expect(page.getByTestId("scenario-metric-cost:priced_subtotal")).toContainText(fixture.expected.scenario.priced_subtotal_delta);

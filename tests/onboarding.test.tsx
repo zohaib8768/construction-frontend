@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import GettingStarted from "@/app/(workspace)/getting-started/page";
 import Workspace from "@/app/(workspace)/layout";
@@ -13,7 +13,7 @@ import type { Project } from "@/lib/types";
 const { api, account, serverApi, push, refresh } = vi.hoisted(() => ({ api: vi.fn(), account: vi.fn(), serverApi: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api }));
 vi.mock("@/lib/server", () => ({ account, serverApi }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push, refresh }) }));
 vi.mock("@/components/assets", () => ({ Assets: () => <div>Saved project assets</div> }));
 beforeEach(() => vi.resetAllMocks());
 
@@ -48,6 +48,8 @@ test("workspace provides a named navigation and programmatically focusable main 
   account.mockResolvedValue({ role: "viewer", organization_name: "Local organization", email: "reader@example.test" });
   render(await Workspace({ children: <h1>Current page</h1> }));
   expect(screen.getByRole("navigation", { name: "Workspace navigation" })).toContainElement(screen.getByRole("link", { name: "Getting started" }));
+  expect(within(screen.getByRole("navigation", {name: "Workspace navigation"})).getAllByRole("link").map(link => link.textContent)).toEqual(["Getting started", "Projects", "Chat history"]);
+  expect(screen.queryByRole("link", {name: "Project agent"})).not.toBeInTheDocument();
   const main = screen.getByRole("main"); expect(main).toHaveAttribute("id", "main-content"); expect(main).toHaveAttribute("tabindex", "-1"); main.focus(); expect(main).toHaveFocus();
 });
 
