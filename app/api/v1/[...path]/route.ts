@@ -17,6 +17,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{path: str
     && uuid.test(path[3]) && ["edit-preview", "edits"].includes(path[4]);
   const candidateReviewPost = exactProjectPost && path.length === 4
     && path[2] === "site-registrations" && path[3] === "review-candidates";
+  const agentPost = request.method === "POST" && path[0] === "agent" && path[1] === "conversations" && uuid.test(path[2] || "")
+    && request.nextUrl.pathname === `/api/v1/${path.join("/")}/`
+    && ((path.length === 4 && ["messages", "tools"].includes(path[3])) || (path.length === 6 && path[3] === "actions" && uuid.test(path[4]) && path[5] === "confirm"));
   const target = `${process.env.API_INTERNAL_URL || "http://api:8000"}/api/v1/${path.map(encodeURIComponent).join("/")}${request.nextUrl.pathname.endsWith("/") ? "/" : ""}${request.nextUrl.search}`;
   const headers = new Headers();
   for (const name of ["cookie", "content-type", "origin", "x-csrf-token", "content-length"]) {
@@ -28,7 +31,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{path: str
       method: request.method, headers,
       body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
       duplex: "half",
-      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(assistantPost || nativeEditPost || candidateReviewPost ? 130000 : 30000),
+      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(assistantPost || nativeEditPost || candidateReviewPost || agentPost ? 130000 : 30000),
     } as RequestInit & {duplex: string});
     const output = new Headers({"Cache-Control": "no-store"});
     for (const name of ["content-type", "content-disposition", "content-security-policy", "x-request-id", "x-content-type-options", "x-report-sha256", "x-content-sha256"]) {
