@@ -52,3 +52,10 @@ First-photo candidate appearance review: `docs/38_FIRST_PHOTO_CANDIDATE_REVIEW.m
 **Project agent** uses a light, resizable side panel inspired by the reference application. Open **Ask agent** in the bottom-right corner of any signed-in page. Search previous chats from the header menu, use a suggested starting prompt, or type directly. On desktop the workspace reflows beside the panel; on mobile the chat fills the screen. Type immediately, resume **Chat history** or start **New chat**; the current page or conversational clarification supplies project context. The panel keeps your chat/draft across navigation and minimization. `/agent` lists private chat history; contextual assistant links open the dock with earlier saved answers/briefs. **More** holds optional tools and attachments; changes still need human confirmation. Account/sign-in/password operations are excluded from agent tools. See [current agent UI and verification](docs/45_REFERENCE_AGENT_UX.md), [unified result compatibility](docs/43_UNIFIED_AGENT_CHAT.md) and [agent workflows](docs/42_AGENT_WORKFLOWS.md).
 
 **Chat history:** the workspace menu now starts with **Getting started**, then **Projects** and **Chat history**. Open, rename or confirm deletion of your private chats from `/agent`; **Ask agent** remains available in the bottom-right corner. Contextual assistant links still open the dock. See [chat history and verification](docs/46_CHAT_HISTORY.md).
+
+## Git line endings
+
+Text files use LF line endings through `.gitattributes`, independent of local
+Git settings. Image assets keep their original bytes. Existing files are not
+rewritten by this change.
+IFC fixtures also retain their exact source bytes for provenance checks.
