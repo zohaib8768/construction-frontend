@@ -53,6 +53,19 @@ First-photo candidate appearance review: `docs/38_FIRST_PHOTO_CANDIDATE_REVIEW.m
 
 **Chat history:** the workspace menu now starts with **Getting started**, then **Projects** and **Chat history**. Open, rename or confirm deletion of your private chats from `/agent`; **Ask agent** remains available in the bottom-right corner. Contextual assistant links still open the dock. See [chat history and verification](docs/46_CHAT_HISTORY.md).
 
+## GitHub checks
+
+In GitHub, open **Actions → Frontend checks → Run workflow** to recheck a branch
+without creating a new commit. Pushes and pull requests also run checks. Runs for
+the same branch cancel superseded work and have a 30-minute job limit.
+
+Before Docker checks/builds, CI runs
+`npm audit --package-lock-only --omit=dev --audit-level=high` with Node 22.
+This checks locked production dependencies against npm advisories without a host
+install and fails on high/critical advisories or a registry error. It does not
+update the lockfile or automatically fix packages. Development-only dependencies
+are outside this gate; a passing audit is not a full security assessment.
+
 ## Git line endings
 
 Text files use LF line endings through `.gitattributes`, independent of local

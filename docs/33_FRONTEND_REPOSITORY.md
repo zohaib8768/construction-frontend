@@ -42,3 +42,14 @@ Commit whitespace checks preserve the existing trailing space in the two verbati
 ## Subsequent publication and full regression
 
 The initial five-commit history was subsequently published to the matching repository under zohaib8768. Read [post-split regression](34_POST_SPLIT_REGRESSION.md) for the fresh 796 backend / 124 tooling / 161 component / 20 Chromium passes and one optional live-AI skip. This supersedes the earlier lack of full-suite/browser execution for the split; canonical backend dependency rebuilding and hosted CI retain the limits recorded there. Earlier publication-pending statements above describe historical checkpoints.
+
+## CI maintenance — 2026-10-29
+
+Added manual workflow dispatch, cancellation of superseded branch runs, a
+30-minute job limit and a high/critical production dependency audit gate.
+`npm audit --package-lock-only --omit=dev --audit-level=high --json` passed with
+zero reported production vulnerabilities. Offline YAML parsing, trigger,
+permission/concurrency/timeout and preserved-check assertions, embedded shell
+syntax, README relative links and Git whitespace checks passed. No lockfile or
+application source changed. Builds, application/browser tests and hosted Actions
+were not run for this CI/docs change; no services, installs or AI calls were needed.
