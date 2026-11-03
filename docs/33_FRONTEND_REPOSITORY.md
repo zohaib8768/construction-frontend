@@ -53,3 +53,14 @@ permission/concurrency/timeout and preserved-check assertions, embedded shell
 syntax, README relative links and Git whitespace checks passed. No lockfile or
 application source changed. Builds, application/browser tests and hosted Actions
 were not run for this CI/docs change; no services, installs or AI calls were needed.
+
+## Docker context maintenance — 2026-11-03
+
+Extended `.dockerignore` for root/nested local credentials, private keys, CLI and
+editor metadata, logs, archived local history and host build/hosting outputs.
+Existing exclusion rules remain unchanged. A limited static basename-pattern
+check covered 21 synthetic root/nested paths; none of the 258 tracked files match
+an added exclusion. Git whitespace checks passed. These checks are not Docker's
+matcher or an image build. Application source, lockfiles and private files were
+not changed; Docker builds, application/browser tests and hosted CI were not run
+locally for this configuration/docs change. No services, installs or AI calls were needed.

@@ -55,6 +55,11 @@ First-photo candidate appearance review: `docs/38_FIRST_PHOTO_CANDIDATE_REVIEW.m
 
 ## GitHub checks
 
+The Docker build context excludes common local credentials, private key files,
+CLI settings, logs and editor metadata at any depth through `.dockerignore`.
+Archived local history and host build/hosting outputs are also excluded.
+Recursive rules follow [Docker's ignore syntax](https://docs.docker.com/build/concepts/context/#syntax).
+
 In GitHub, open **Actions → Frontend checks → Run workflow** to recheck a branch
 without creating a new commit. Pushes and pull requests also run checks. Runs for
 the same branch cancel superseded work and have a 30-minute job limit.

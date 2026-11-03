@@ -6,3 +6,23 @@ playwright-report
 .git
 coverage
 *.tsbuildinfo
+
+# Local credentials and workstation artifacts, including nested directories.
+**/*.pem
+**/*.key
+**/.npmrc
+**/.pypirc
+**/.netrc
+**/.ssh
+**/.aws
+**/*.log
+**/.DS_Store
+**/.idea
+**/.vscode
+
+# Private archived history and host build output are not image inputs.
+.local-history
+.vercel
+out
+build
+dist
