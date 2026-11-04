@@ -22,3 +22,13 @@ public/vendor/fragments/THIRD_PARTY_NOTICES.txt
 # Local artifacts
 *.log
 .DS_Store
+
+# Workstation credentials and editor state (also applies in subdirectories).
+.npmrc
+.pypirc
+.netrc
+.ssh/
+.aws/
+.idea/
+.vscode/
+.local-history/
