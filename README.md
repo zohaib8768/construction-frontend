@@ -71,6 +71,10 @@ install and fails on high/critical advisories or a registry error. It does not
 update the lockfile or automatically fix packages. Development-only dependencies
 are outside this gate; a passing audit is not a full security assessment.
 
+Every CI checkout sets `persist-credentials: false` so authentication is not
+retained in local Git configuration for subsequent build/test steps; see the
+[checkout input reference](https://github.com/actions/checkout/blob/v4/action.yml).
+
 ## Git line endings
 
 Git ignores local package-manager credentials (`.npmrc`, `.pypirc`, `.netrc`),
