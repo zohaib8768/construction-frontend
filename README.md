@@ -75,6 +75,12 @@ Every CI checkout sets `persist-credentials: false` so authentication is not
 retained in local Git configuration for subsequent build/test steps; see the
 [checkout input reference](https://github.com/actions/checkout/blob/v4/action.yml).
 
+Open a workflow run's **Summary** page for dependency audit, lint/types/component
+tests and Docker build outcomes. The final summary step also runs after failures
+while the runner is available; cancellation or a job timeout can prevent it.
+Browser integration remains the explicit local workflow described above.
+See [GitHub job summaries](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary).
+
 ## Git line endings
 
 Git ignores local package-manager credentials (`.npmrc`, `.pypirc`, `.netrc`),

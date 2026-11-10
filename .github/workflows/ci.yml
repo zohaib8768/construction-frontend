@@ -20,8 +20,26 @@ jobs:
         with:
           node-version: 22
       - name: Audit locked production dependencies
+        id: audit
         run: npm audit --package-lock-only --omit=dev --audit-level=high
       - name: Frontend lint, types and component tests
+        id: components
         run: ./scripts/check.sh
       - name: Production frontend build
+        id: production
         run: docker compose build web
+      - name: Summarize CI checks
+        if: always()
+        timeout-minutes: 1
+        env:
+          CI_CHECK_AUDIT: ${{ steps.audit.outcome || 'not run' }}
+          CI_CHECK_COMPONENTS: ${{ steps.components.outcome || 'not run' }}
+          CI_CHECK_PRODUCTION: ${{ steps.production.outcome || 'not run' }}
+        run: |
+          {
+            printf '%s\n' '### Frontend checks' '' '| Check | Outcome |' '| --- | --- |'
+            printf '| %s | %s |\n' 'Production dependency audit' "$CI_CHECK_AUDIT"
+            printf '| %s | %s |\n' 'Lint, types and component tests' "$CI_CHECK_COMPONENTS"
+            printf '| %s | %s |\n' 'Production Docker build' "$CI_CHECK_PRODUCTION"
+            printf '\n%s\n' 'Browser integration needs the separate backend and is run explicitly.'
+          } >> "$GITHUB_STEP_SUMMARY"
