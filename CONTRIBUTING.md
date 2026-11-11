@@ -1,0 +1,36 @@
+# Contributing to the frontend
+
+Start with [AGENTS.md](AGENTS.md), the [README](README.md) and the
+[frontend boundary](docs/33_FRONTEND_REPOSITORY.md). UI, assets, contracts and
+checks belong to this checkout; backend changes are reviewed in their own repo.
+
+## Choose the relevant verification
+
+| Change | Check | Runtime needed |
+| --- | --- | --- |
+| Documentation or Git configuration | `git diff --check` and verify relative links | None |
+| React, TypeScript, styles or client behavior | `./scripts/check.sh` | Docker; one-shot lint/types/component checks, no backend server |
+| Production bundling or container setup | `docker compose build web` | Docker and build dependencies; starts no application server |
+| Browser/API workflow | `./scripts/check-integration.sh site-registrations.spec.ts` or another relevant spec | Running backend/worker and the shared network; starts web and Chromium |
+
+The component checker uses one Vitest worker and its configured resource bounds.
+Browser verification creates labelled synthetic backend records and leaves web
+running for inspection. Stop it afterward with `docker compose down`; manage the
+backend lifecycle from its own repository.
+
+The backend creates `construction-ai-local` and exposes DNS `api`. Browser-origin
+trust must match the frontend port. Retain an existing private frontend `.env`;
+its configuration contains frontend settings, while provider/database/session
+credentials stay in the backend. See [local operations](docs/13_LOCAL_DOCKER_DEPLOYMENT.md).
+
+## Keep changes reviewable
+
+Coordinate `contracts/openapi.json` when the API changes and preserve licensed
+IFC/image fixture provenance. Keep agent mutations subject to human confirmation.
+Use an explicit provider-evaluation workflow when actual model behavior is in scope.
+
+Describe the behavior changed and exact commands executed, including failures,
+skips and checks left pending. Record scope in the
+[frontend ledger](docs/33_FRONTEND_REPOSITORY.md) or relevant feature document.
+Component results, browser discovery and executed browser tests are different
+forms of evidence; report each by its actual scope.

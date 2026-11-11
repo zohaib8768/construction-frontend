@@ -4,6 +4,8 @@ Next.js, React, TypeScript and Three.js frontend for Construction AI. This is an
 
 The backend is a separate application repository. This frontend uses its authenticated API through a same-origin Next.js proxy. Geometry, quantities, money, schedules, authorization, source storage and optional AI providers remain backend responsibilities. No private storage, database or provider credential belongs in frontend configuration.
 
+For development and choosing checks, see the [contributor guide](CONTRIBUTING.md).
+
 ## Local Docker startup
 
 Start the backend using its own documented Docker Compose command first. Its API must expose the Docker DNS name `api` on the backend-created `construction-ai-local` network. No shared parent files, relative sibling checkout or combined Compose project is required.
@@ -11,7 +13,8 @@ Start the backend using its own documented Docker Compose command first. Its API
 From this repository:
 
 ```sh
-cp .env.example .env
+# Fresh checkout only; retain existing frontend settings.
+test -f .env || cp .env.example .env
 docker compose up --build -d --wait web
 ```
 

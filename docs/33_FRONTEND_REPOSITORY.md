@@ -96,3 +96,13 @@ renders with simulated outcomes passed. Skipped/missing outcomes remain explicit
 browser execution remains a separate workflow. Whitespace checks passed.
 Application/build/browser tests and hosted Actions were not run locally for this
 CI/docs change. No services, installations or provider calls were needed.
+
+## Contributor documentation — 2026-11-11
+
+Added a standalone contributor guide with verification choices, runtime costs
+and review evidence requirements; linked it from the README. Relative links,
+five command references, shell syntax, executable scripts/spec paths and Git
+whitespace checks passed. The documented startup copy now retains an existing
+frontend `.env`; fresh creation and preservation passed using temporary synthetic
+files, which were removed. Application tests, builds, browser workflows and
+hosted CI were not executed for this docs-only change. No services, installs or AI calls were needed.
