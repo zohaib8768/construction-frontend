@@ -27,3 +27,28 @@ test("copy uses the saved assistant message and never interprets text as HTML", 
  await screen.findByRole("button", {name: "Response copied"});
  expect(writeText).toHaveBeenCalledWith('<script>alert("untrusted")</script>');
 });
+
+test("project-list results are readable without expanding technical tool details", () => {
+ const id = "00000000-0000-0000-0000-000000000001";
+ const event: AgentEvent = {...read, tool: {...read.tool!, path: "/api/v1/projects/"}, result: {status: "completed", data: {items: [{id, name: "Saved office", region: "Pakistan", currency: "PKR"}], total: 1}}};
+ render(<AgentTimeline {...props} events={[event]} />);
+ expect(screen.getByRole("link", {name: "Saved office"})).toBeVisible();
+ expect(screen.getByRole("link", {name: "Saved office"})).toHaveAttribute("href", `/projects/${id}/overview`);
+ expect(screen.getByText("Pakistan · PKR")).toBeVisible();
+});
+
+test("empty project lists give an honest next step without fabricated project cards", () => {
+ render(<AgentTimeline {...props} events={[{...read, tool: {...read.tool!, path: "/api/v1/projects/"}, result: {status: "completed", data: {items: [], total: 0}}}]} />);
+ expect(screen.getByText(/No projects found/)).toBeVisible();
+ expect(screen.getByRole("link", {name: "Create a project"})).toHaveAttribute("href", "/projects/new");
+});
+
+test("project answers keep their readable result visible and move audit tables behind source details", () => {
+ const events: AgentEvent[] = [{...read, tool: {...read.tool!, path: "/api/v1/projects/"}, result: {status: "completed", data: {items: [], total: 0}}}, {id: "answer", kind: "guidance", state: "completed", created_at: "", guidance_only: false, message: "Exact saved tool evidence is shown below.", facts: [{index: 0, pointer: "/total", value: 0}]}];
+ render(<AgentTimeline {...props} events={events} />);
+ expect(screen.getByText(/Your saved projects are listed above/)).toBeVisible();
+ expect(screen.getByText(/No projects found/)).toBeVisible();
+ expect(screen.getByRole("cell", {name: "0", hidden: true})).not.toBeVisible();
+ fireEvent.click(screen.getByText("Sources and exact values"));
+ expect(screen.getByRole("cell", {name: "0"})).toBeVisible();
+});

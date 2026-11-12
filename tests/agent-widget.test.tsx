@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AgentWidgetProvider } from "@/components/agent-widget";
 import { AgentConsole } from "@/components/agent-console";
@@ -53,7 +53,7 @@ test("previous chat resumes on demand and new chat needs no title, project selec
 
 test("first message automatically creates a page-scoped chat; retry preserves conversation and request ID", async () => {
  const projectId = "00000000-0000-0000-0000-000000000001";
- api.mockResolvedValueOnce({...conversation, project_id: projectId}).mockRejectedValueOnce(new Error("Disconnected"));
+ api.mockResolvedValueOnce({...conversation, project_id: projectId}).mockRejectedValueOnce(new Error("Disconnected")).mockResolvedValueOnce({...conversation, project_id: projectId});
  render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialProject={projectId} pageProject={projectId} />);
  fireEvent.change(screen.getByLabelText("Message", {exact: true}), {target: {value: "Show my models"}});
  fireEvent.submit(screen.getByRole("form", {name: "Send agent message"})); await screen.findByRole("alert");
@@ -63,7 +63,7 @@ test("first message automatically creates a page-scoped chat; retry preserves co
  fireEvent.submit(screen.getByRole("form", {name: "Send agent message"}));
  await waitFor(() => expect(screen.getByLabelText("Message", {exact: true})).toHaveValue(""));
  expect(api.mock.calls.filter(([path]) => path === "/agent/conversations/")).toHaveLength(1);
- expect(JSON.parse(api.mock.calls[2][1].body).client_request_id).toBe(first.client_request_id);
+ expect(JSON.parse(api.mock.calls[3][1].body).client_request_id).toBe(first.client_request_id);
 });
 
 test("loading failures can retry without creating conversations or running inference", async () => {
@@ -121,4 +121,87 @@ test("panel width is keyboard-resizable with bounded dimensions and no API mutat
    fireEvent.keyDown(handle, {key: "ArrowRight"}); expect(workspace.style.getPropertyValue("--agent-panel-width")).toBe("340px");
    expect(api.mock.calls).toHaveLength(3);
  } finally {Object.defineProperty(window, "innerWidth", {value: prior, configurable: true});}
+});
+
+test("Enter immediately clears the composer, shows one sent bubble and preserves the next draft", async () => {
+ let finish!: (value: AgentConversation) => void;
+ api.mockImplementation(() => new Promise<AgentConversation>(resolve => {finish = resolve;}));
+ render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={conversation} />);
+ const input = screen.getByLabelText("Message", {exact: true});
+ fireEvent.change(input, {target: {value: "Show my projects"}});
+ fireEvent.keyDown(input, {key: "Enter"});
+ expect(input).toHaveValue(""); expect(screen.getByText("Show my projects")).toBeVisible();
+ expect(screen.getByRole("button", {name: "Send message"})).toBeDisabled();
+ fireEvent.change(input, {target: {value: "My next question"}});
+ fireEvent.keyDown(input, {key: "Enter"}); expect(api).toHaveBeenCalledTimes(1);
+ const id = JSON.parse(api.mock.calls[0][1].body).client_request_id;
+ await act(async () => finish({...conversation, events: [{id: "saved", client_request_id: id, kind: "message", state: "completed", created_at: "", text: "Show my projects"}]}));
+ expect(input).toHaveValue("My next question");
+ expect(screen.getAllByText("Show my projects")).toHaveLength(1);
+ expect(screen.getByRole("button", {name: "Send message"})).toBeEnabled();
+});
+
+test("reopening a busy conversation refreshes saved progress without sending another message", async () => {
+ vi.useFakeTimers();
+ try {
+  api.mockResolvedValue({...conversation, events: [{id: "answer", kind: "guidance", state: "completed", created_at: "", message: "Which project?"}]});
+  render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={{...conversation, busy: true}} />);
+  expect(screen.getByText("Working on your request", {exact: true})).toBeVisible();
+  await act(async () => {await vi.advanceTimersByTimeAsync(1000);});
+  expect(screen.getByText("Which project?")).toBeVisible();
+  expect(screen.getByText("Ready to help")).toBeVisible();
+  expect(api.mock.calls[0][0]).toBe("/agent/conversations/c/");
+  expect(api.mock.calls[0][1].method).toBeUndefined();
+  await act(async () => {await vi.advanceTimersByTimeAsync(6000);});
+  expect(api).toHaveBeenCalledTimes(1);
+ } finally {vi.useRealTimers();}
+});
+
+test("live polling shows durable tool progress without duplicating the optimistic message", async () => {
+ vi.useFakeTimers();
+ try {
+  let finish!: (value: AgentConversation) => void;
+  let saved!: AgentConversation;
+  api.mockImplementation((_path: string, options?: RequestInit) => {
+   if (options?.method === "POST") {
+    const body = JSON.parse(String(options.body));
+    saved = {...conversation, busy: true, events: [{id: "saved", client_request_id: body.client_request_id, kind: "message", state: "working", created_at: "", text: body.text}, {id: "inspection", kind: "inspect", state: "completed", created_at: "", inspection: {group: "projects"}}]};
+    return new Promise<AgentConversation>(resolve => {finish = resolve;});
+   }
+   return Promise.resolve(saved);
+  });
+  render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={conversation} />);
+  const input = screen.getByLabelText("Message", {exact: true});
+  fireEvent.change(input, {target: {value: "Show my projects"}}); fireEvent.keyDown(input, {key: "Enter"});
+  await act(async () => {await vi.advanceTimersByTimeAsync(1000);});
+  expect(screen.getByText("Checked available tools")).toBeVisible();
+  expect(screen.getAllByText("Show my projects")).toHaveLength(1);
+  await act(async () => {finish({...saved, busy: false});});
+  expect(screen.getByText("Ready to help")).toBeVisible();
+  const count = api.mock.calls.length;
+  await act(async () => {await vi.advanceTimersByTimeAsync(6000);});
+  expect(api.mock.calls).toHaveLength(count);
+ } finally {vi.useRealTimers();}
+});
+
+test("refreshing saved status preserves the current draft and does not resend a message", async () => {
+ api.mockResolvedValue(conversation);
+ render(<AgentConsole projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={conversation} />);
+ const input = screen.getByLabelText("Message", {exact: true});
+ fireEvent.change(input, {target: {value: "Keep this unsent question"}});
+ fireEvent.click(screen.getByRole("button", {name: "Refresh saved conversation"}));
+ await waitFor(() => expect(screen.getByRole("button", {name: "Refresh saved conversation"})).toBeEnabled());
+ expect(input).toHaveValue("Keep this unsent question");
+ expect(api).toHaveBeenCalledTimes(1); expect(api.mock.calls[0][0]).toBe("/agent/conversations/c/");
+});
+
+test("failed planning offers an explicit retry with a fresh request ID instead of continuing empty evidence", async () => {
+ const failed = {...conversation, events: [{id: "failed", client_request_id: "previous-request", kind: "message", state: "failed", created_at: "", text: "Show my projects", message: "The AI is busy. Try again."}]};
+ api.mockResolvedValue(conversation);
+ render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={failed} />);
+ expect(screen.queryByRole("button", {name: /Continue workflow/})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button", {name: /Retry request/}));
+ await waitFor(() => expect(api).toHaveBeenCalled());
+ const payload = JSON.parse(api.mock.calls[0][1].body);
+ expect(payload.text).toBe("Show my projects"); expect(payload.client_request_id).not.toBe("previous-request");
 });

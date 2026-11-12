@@ -365,3 +365,10 @@ textarea { font: inherit; padding: 10px; border: 1px solid #d3ddd7; border-radiu
 .chat-history-delete p { margin: 6px 0 16px; font-size: 13px; }
 .chat-history-page .empty > .agent-avatar { margin-bottom: 16px; }
 @media (max-width: 600px) { .chat-history-card { padding: 16px; gap: 12px; } .chat-history-actions { width: 100%; } }
+
+.agent-project-results { margin: 12px 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #f6f9f7; }
+.agent-project-results h3 { margin: 0 0 10px; font-size: 14px; }
+.agent-project-results ul { list-style: none; padding: 0; margin: 0; }
+.agent-project-results li + li { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.agent-project-results a { font-weight: 600; }
+.agent-project-results small { display: block; margin-top: 4px; color: var(--muted); }

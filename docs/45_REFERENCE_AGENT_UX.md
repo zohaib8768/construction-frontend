@@ -43,3 +43,40 @@ The widget workflow checks starter preparation without inference, private search
 - The broader synthetic concept → estimate → schedule → scenario → evidence → report workflow passed separately against the same build with a 15-second expectation timeout. Its first run failed the existing native mobile-table arrow-scroll check at the default five-second timeout; a diagnostic rerun also timed out waiting for concept preview. The final bounded-wait run passed, including native keyboard scrolling (296px table viewport, 781px scroll width, 390px document/viewport), report contents and frozen-baseline checks. No domain implementation was changed to satisfy these checks; short-wait flakiness remains a limitation under the throttled QA environment.
 - QA used a disposable PostgreSQL/media volume, current backend source and migrations, AI_ENABLED=false, an empty provider key, one browser worker, bounded container CPU/memory, and cached dependencies/images. No paid inference, model download, photo transfer, Celery worker or normal application service was needed. Backend source was unchanged, so no new backend unit-test result is claimed.
 - Both repository diff whitespace checks passed. Temporary QA services, private network/volumes, owned check containers, two tagged QA images and temporary build/browser directories were removed. Normal application data, shared Docker cache and unrelated services were preserved; normal Construction services remain stopped. One small visual preview remains at /private/tmp/construction-agent-preview.png for user review. No commits or pushes were made in this UI slice.
+
+
+## Delivery and progress fixes — 2026-11-11
+
+Changed `components/agent-console.tsx`, `components/agent-timeline.tsx`,
+`lib/agent-types.ts` and `app/globals.css`, with coverage in the agent, widget
+and timeline test files. Enter/send clears the composer immediately and adds an
+optimistic message. Client request IDs deduplicate it against durable progress.
+The next draft remains editable and is not erased when the prior request ends.
+A failed delivery restores the original draft only if no new draft was typed,
+retains the idempotency key and checks saved state without automatically
+resending. Message requests have a bounded client timeout.
+
+Active or resumed busy conversations poll saved state at bounded intervals;
+unmount cancels polling and completed conversations stop it. Disconnected
+progress has an explicit status-refresh action that preserves drafts. Failed
+planning offers a deliberate retry; Continue workflow appears only for step-limit
+continuations. Successful project-list reads display real project cards directly
+in the conversation, with technical source tables expandable instead of taking
+over the answer. The backend independently constrains discovered tool names and
+rejects completion without a successful result; see its agent workflow ledger.
+
+Verification: `docker compose build web-check web` passed the production build.
+`docker compose run --no-deps --rm -T web-check` passed lint, TypeScript and
+**255 tests across 21 files** before the final source-table display refinement.
+The final refinement passed lint, TypeScript, production build and all **42
+affected tests in five files**, including its new source-detail regression;
+these are overlapping runs, not an aggregate count. The backend's isolated
+agent/provider gate passed **147** tests, with Ruff and schema-drift checks.
+
+One user-approved genuine OpenAI browser turn completed the real project-list
+GET in **9.034 seconds**, with four provider requests (cap six), no non-GET
+tools, no files and no confirmed business changes. Native Chrome showed the
+real project card, an empty composer and Ready to help. No Playwright browser
+image or optional model service was downloaded. The full automated Playwright
+suite and wider backend native/domain suites were not rerun. Temporary check
+containers exit with `--rm`; only normal application services stay running.

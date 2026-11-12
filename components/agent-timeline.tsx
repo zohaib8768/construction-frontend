@@ -26,6 +26,21 @@ function Action({ event, busy, onConfirm, onCancel }: { event: AgentEvent; busy:
 
 const states: Record<string, string> = {completed: "Done", failed: "Failed", pending: "Needs approval", cancelled: "Cancelled", working: "Working", uncertain: "Check saved records"};
 
+function ProjectListResult({ event }: {event: AgentEvent}) {
+  if (event.tool?.method !== "GET" || event.tool.path !== "/api/v1/projects/" || event.result?.status !== "completed" || event.result.truncated) return null;
+  const data = event.result.data as {items?: unknown[]; total?: number} | undefined;
+  if (!data || !Array.isArray(data.items)) return null;
+  const projects = data.items.filter((item): item is {id: string; name: string; region?: string; currency?: string} => {
+    if (!item || typeof item !== "object") return false;
+    const project = item as Record<string, unknown>;
+    return typeof project.id === "string" && /^[0-9a-f-]{36}$/i.test(project.id) && typeof project.name === "string";
+  });
+  return <section className="agent-project-results" aria-label="Your projects"><h3>Your projects</h3>
+    {data.items.length === 0 ? <p>No projects found. <a href="/projects/new">Create a project</a> to get started.</p> : <ul>{projects.map(project => <li key={project.id}><a href={`/projects/${project.id}/overview`}>{project.name}</a><small>{[project.region, project.currency].filter(value => typeof value === "string").join(" · ")}</small></li>)}</ul>}
+    {typeof data.total === "number" && data.total > data.items.length && <p>Showing {data.items.length} of {data.total} saved projects. Ask for the next page to see more.</p>}
+  </section>;
+}
+
 export function AgentTimeline({events, compact, projectId, canWrite, busy, onConfirm, onCancel, onCheckJob}: {
   events: AgentEvent[]; compact: boolean; projectId: string; canWrite: boolean; busy: boolean;
   onConfirm: (event: AgentEvent, checks: string[]) => void; onCancel: (event: AgentEvent) => void; onCheckJob: (event: AgentEvent) => void;
@@ -34,7 +49,8 @@ export function AgentTimeline({events, compact, projectId, canWrite, busy, onCon
   async function copy(event: AgentEvent) {
     try {await navigator.clipboard.writeText(event.message || ""); setCopied(event.id);} catch {setCopied("");}
   }
-  return <div className="agent-events" aria-live="polite">{events.map(event => {
+  return <div className="agent-events" aria-live="polite">{events.map((event, index) => {
+    const projectAnswer = compact && event.kind === "guidance" && event.guidance_only === false && events.slice(0, index).findLast(item => item.kind === "tool")?.tool?.path === "/api/v1/projects/";
     const result = event.result;
     const resultView = result && <section aria-label="Saved tool result"><p>{result.message || "Tool " + result.status} {result.http_status && <small>HTTP {result.http_status}</small>}</p>{safeLink(result.artifact_url) && <a href={result.artifact_url} target="_blank" rel="noreferrer">Open authenticated download</a>}<FactTable facts={result.facts} source={result.source} />{result.data !== undefined && <details><summary>Exact tool response</summary><pre className="agent-json">{JSON.stringify(result.data, null, 2)}</pre></details>}{result.sha256 && <small className="agent-hash">Response SHA-256 {result.sha256}</small>}{result.status === "completed" && /\/ifc-(uploads|jobs\/[^/]+\/retry)\/$|\/ifc-models\/[^/]+\/edits\/$/.test(event.tool?.path || "") && <button type="button" className="secondary" disabled={busy} onClick={() => onCheckJob(event)}>Check import job</button>}</section>;
     const activity = event.kind === "tool" || event.kind === "inspect";
@@ -47,11 +63,12 @@ export function AgentTimeline({events, compact, projectId, canWrite, busy, onCon
           <summary><span className="agent-step-icon"><AgentIcon name={event.kind === "inspect" ? "search" : "tool"} /></span><strong>{event.tool?.title || (event.kind === "inspect" ? "Checked available tools" : "Project activity")}</strong><span className="agent-step-status">{states[event.state] || event.state}</span><AgentIcon name="chevron" /></summary>
           <div className="agent-step-details">{event.message && <p>{event.message}</p>}{event.kind === "inspect" && <details><summary>Inspected tool information</summary><pre className="agent-json">{JSON.stringify(event.inspection, null, 2)}</pre></details>}{resultView}</div>
         </details>
+        {compact && <ProjectListResult event={event} />}
         {event.state === "pending" && event.tool && <Action key={event.id + "-" + event.input_hash} event={event} busy={busy} onConfirm={onConfirm} onCancel={onCancel} />}
         <AgentAssistantResult event={event} projectId={projectId} canWrite={canWrite} />
       </> : <>
         <div className="agent-person"><span className="agent-avatar"><AgentIcon name="spark" /></span><strong>Construction AI</strong></div>
-        <div className="agent-answer">{event.message && <p>{event.guidance_only && <small className="agent-guidance-label">Planning guidance</small>}{event.message}</p>}<FactTable facts={event.facts} />{event.message && <button type="button" className="agent-copy-button" aria-label={copied === event.id ? "Response copied" : "Copy response"} onClick={() => void copy(event)}><AgentIcon name={copied === event.id ? "check" : "copy"} />{copied === event.id ? "Copied" : "Copy"}</button>}</div>
+        <div className="agent-answer">{event.message && <p>{event.guidance_only && <small className="agent-guidance-label">Planning guidance</small>}{projectAnswer ? "Your saved projects are listed above. Select a project to open it." : event.message}</p>}{projectAnswer ? <details><summary>Sources and exact values</summary><FactTable facts={event.facts} /></details> : <FactTable facts={event.facts} />}{event.message && <button type="button" className="agent-copy-button" aria-label={copied === event.id ? "Response copied" : "Copy response"} onClick={() => void copy(event)}><AgentIcon name={copied === event.id ? "check" : "copy"} />{copied === event.id ? "Copied" : "Copy"}</button>}</div>
       </>}
       {event.state === "uncertain" && <p className="alert">Inspect saved records or job status before proposing another action. This operation will not be replayed.</p>}
     </article>;
