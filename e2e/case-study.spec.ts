@@ -52,9 +52,9 @@ test("synthetic case study: guided concept to exact scenario, evidence and repor
       await expect(page).toHaveURL(/\/projects$/);
       await page.getByRole("link", { name: "Create your first project" }).click();
       await page.getByLabel("Project name").fill(fixture.project.name);
-      await page.getByLabel("Currency code").fill(fixture.project.currency);
-      await page.getByLabel("Region", { exact: true }).fill(fixture.project.region);
-      await page.getByLabel("Timezone", { exact: true }).fill(fixture.project.timezone);
+      await page.getByLabel("Currency code").selectOption(fixture.project.currency);
+      await page.getByLabel("Region", { exact: true }).selectOption(fixture.project.region);
+      await page.getByLabel("Timezone", { exact: true }).selectOption(fixture.project.timezone);
       await page.getByLabel("Display units").selectOption(fixture.project.unit_preferences);
       await page.getByLabel("Hours per working day").fill(String(fixture.project.calendar.hours_per_day));
       for (const [index, day] of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].entries())

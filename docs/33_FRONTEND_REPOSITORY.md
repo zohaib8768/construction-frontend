@@ -106,3 +106,29 @@ whitespace checks passed. The documented startup copy now retains an existing
 frontend `.env`; fresh creation and preservation passed using temporary synthetic
 files, which were removed. Application tests, builds, browser workflows and
 hosted CI were not executed for this docs-only change. No services, installs or AI calls were needed.
+
+## Project dropdowns — 2026-11-11
+
+`components/project-form.tsx` now uses native, labelled dropdowns for currency,
+region and timezone in both project creation and settings. The standalone
+`lib/project-options.json` pins 165 currency codes from this repository's
+`contracts/openapi.json` project-input enum, 249 country/territory names and 419
+timezone IDs (including UTC) from the public-domain IANA tzdb 2026f tables.
+Updating this catalog requires no runtime lookup or extra dependency. Currency,
+region and timezone remain independent choices. Existing custom regions and
+timezone aliases stay selected as explicit saved-value options; edits do not
+silently replace them. Existing backend validation remains authoritative.
+
+`tests/forms.test.tsx` covers dropdown defaults, independent selections, exact
+submitted values, preservation on editing and currency-contract parity. Updated
+`e2e/foundation.spec.ts` for selection/persistence and
+`e2e/case-study.spec.ts` to select options instead of filling text fields.
+
+Verification: `docker compose build web-check web` passed the production build;
+`docker compose run --no-deps --rm -T web-check` passed lint, TypeScript and all
+248 tests in 21 files. A read-only check against the running backend's `ZoneInfo`
+accepted all 419 timezone IDs. `docker compose up --no-build -d --wait
+--wait-timeout 90 web` started the updated frontend healthy. Native Chrome checks
+confirmed all three dropdowns and retained defaults on the real create/settings
+pages. The automated Playwright suite was not rerun; no additional browser image
+was downloaded, existing projects were not modified and no AI requests were made.

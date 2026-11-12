@@ -11,9 +11,20 @@ async function mutation(page: Page, path: string, body: unknown, method = "PUT")
 }
 test("register, create, edit, upload, logout and login persist a project", async ({page}) => {
   const email = `e2e-${Date.now()}@example.com`; await register(page, email);
-  await page.getByRole("link", {name:"Create your first project"}).click(); await page.getByLabel("Project name").fill("Browser office"); await page.getByRole("button", {name:"Create project",exact:true}).click(); await expect(page.getByRole("heading", {name:"Browser office"})).toBeVisible();
+  await page.getByRole("link", {name:"Create your first project"}).click(); await page.getByLabel("Project name").fill("Browser office");
+  await expect(page.getByRole("combobox", {name:"Currency code"})).toHaveValue("PKR");
+  await page.getByRole("combobox", {name:"Currency code"}).selectOption("USD");
+  await page.getByRole("combobox", {name:"Region",exact:true}).selectOption("United States");
+  await page.getByRole("combobox", {name:"Timezone",exact:true}).selectOption("America/New_York");
+  await page.getByRole("button", {name:"Create project",exact:true}).click(); await expect(page.getByRole("heading", {name:"Browser office"})).toBeVisible();
   const url = page.url(); await page.getByLabel("Text note").setInputFiles({name:"brief.txt",mimeType:"text/plain",buffer:Buffer.from("private project brief")}); await page.getByRole("button",{name:"Upload note"}).click(); await expect(page.getByRole("link",{name:"brief.txt"})).toBeVisible();
-  await page.getByRole("link", {name:"Project settings"}).click(); await page.getByLabel("Project name").fill("Updated browser office"); await page.getByRole("button", {name:"Save changes"}).click(); await expect(page.getByRole("heading", {name:"Updated browser office"})).toBeVisible();
+  await page.getByRole("link", {name:"Project settings"}).click();
+  await expect(page.getByRole("combobox", {name:"Currency code"})).toHaveValue("USD");
+  await expect(page.getByRole("combobox", {name:"Region",exact:true})).toHaveValue("United States");
+  await expect(page.getByRole("combobox", {name:"Timezone",exact:true})).toHaveValue("America/New_York");
+  await page.getByLabel("Project name").fill("Updated browser office"); await page.getByRole("combobox", {name:"Currency code"}).selectOption("GBP"); await page.getByRole("combobox", {name:"Region",exact:true}).selectOption("United Kingdom"); await page.getByRole("combobox", {name:"Timezone",exact:true}).selectOption("Europe/London");
+  await page.getByRole("button", {name:"Save changes"}).click(); await expect(page.getByRole("heading", {name:"Updated browser office"})).toBeVisible();
+  const details = page.locator("#project-context"); await expect(details).toContainText("GBP"); await expect(details).toContainText("Europe/London");
   await page.getByRole("button",{name:"Sign out"}).click(); await expect(page).toHaveURL(/\/login$/); await page.goto(url); await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Email",{exact:true}).fill(email); await page.getByLabel("Password",{exact:true}).fill(password); await page.getByRole("button",{name:"Sign in",exact:true}).click(); await expect(page.getByRole("heading", {name:"Updated browser office"})).toBeVisible();
 });
