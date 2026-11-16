@@ -132,3 +132,18 @@ accepted all 419 timezone IDs. `docker compose up --no-build -d --wait
 confirmed all three dropdowns and retained defaults on the real create/settings
 pages. The automated Playwright suite was not rerun; no additional browser image
 was downloaded, existing projects were not modified and no AI requests were made.
+
+
+## Pull request review guidance — 2026-11-16
+
+Added `.github/pull_request_template.md` and linked it from `CONTRIBUTING.md`.
+The template asks for concrete behavior, scoped verification, unexecuted checks
+and applicable compatibility notes, with repository-specific commands and clear
+separation of offline, browser and genuine-provider evidence. It adds no CI gate
+or runtime dependency.
+
+Verification: local relative-link resolution, referenced script/Make/npm command
+checks and Git whitespace checks passed. Application tests, builds, browser
+workflows and hosted template rendering were not run for this documentation-only
+change. No servers, Docker services, installs, seed/reset actions or provider calls
+were needed.

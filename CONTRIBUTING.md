@@ -34,3 +34,11 @@ skips and checks left pending. Record scope in the
 [frontend ledger](docs/33_FRONTEND_REPOSITORY.md) or relevant feature document.
 Component results, browser discovery and executed browser tests are different
 forms of evidence; report each by its actual scope.
+
+
+## Pull request descriptions
+
+Use the [pull request template](.github/pull_request_template.md) to describe the
+problem, resulting behavior, exact verification and compatibility notes. Replace
+the guidance with evidence for the current change; list unexecuted checks rather
+than implying they passed. Keep validation proportional to the files changed.
