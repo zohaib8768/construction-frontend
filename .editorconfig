@@ -1,0 +1,26 @@
+# Keep editor settings inside this independent repository.
+root = true
+
+# Match source/docs only; do not normalize IFC, images or other fixture formats.
+[*.{ts,tsx,js,jsx,mjs,cjs,json,yml,yaml,md,css,html,sh}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.sh]
+indent_size = 4
+
+# Two trailing spaces can be an intentional Markdown line break.
+[*.md]
+trim_trailing_whitespace = false
+
+[Dockerfile]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
