@@ -9,6 +9,7 @@ checks belong to this checkout; backend changes are reviewed in their own repo.
 | Change | Check | Runtime needed |
 | --- | --- | --- |
 | Documentation or Git configuration | `git diff --check` and verify relative links | None |
+| Compose configuration | `./scripts/check-compose.sh` | Docker Compose CLI and valid local configuration |
 | React, TypeScript, styles or client behavior | `./scripts/check.sh` | Docker; one-shot lint/types/component checks, no backend server |
 | Production bundling or container setup | `docker compose build web` | Docker and build dependencies; starts no application server |
 | Browser/API workflow | `./scripts/check-integration.sh site-registrations.spec.ts` or another relevant spec | Running backend/worker and the shared network; starts web and Chromium |
@@ -70,3 +71,11 @@ Put `--tail N` before any service names. It accepts whole numbers from 1 to 1000
 The helper resolves its own checkout and reads logs once. Docker must already
 be available. Review excerpts for sensitive information before attaching them
 to bug reports.
+
+## Validate Compose configuration
+
+Run `./scripts/check-compose.sh` to validate this checkout's Compose configuration
+with all profiles enabled. It uses your local Compose settings, returns the
+validation result and keeps the rendered configuration out of the terminal.
+The check runs without starting containers. For runtime changes, also use the
+applicable build or application checks above.
