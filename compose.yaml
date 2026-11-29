@@ -1,6 +1,14 @@
 name: construction-frontend
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
 services:
   web:
+    logging: *default-logging
     build:
       context: .
       target: runtime
@@ -17,6 +25,7 @@ services:
       timeout: 5s
       retries: 20
   web-check:
+    logging: *default-logging
     profiles: [test]
     build:
       context: .
@@ -27,6 +36,7 @@ services:
     volumes: ['./fixtures:/fixtures:ro']
     command: [sh, -c, 'npm run lint && npm run typecheck && npm test -- --maxWorkers=1']
   e2e:
+    logging: *default-logging
     profiles: [test]
     build:
       context: .
