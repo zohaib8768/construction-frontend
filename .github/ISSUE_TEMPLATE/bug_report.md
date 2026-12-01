@@ -36,5 +36,19 @@ Keep private chat text, photos, cookies, tokens and `.env` contents out of the
 report. Read `docs/13_LOCAL_DOCKER_DEPLOYMENT.md` for proxy/network diagnostics;
 backend services are managed from their own repository.
 
+### Local Compose diagnostics
+
+For a Compose issue, run these from the affected checkout and report the
+validation result and any relevant, redacted log lines.
+
+```sh
+./scripts/check-compose.sh
+./scripts/logs.sh --tail 20 web
+```
+
+Use `./scripts/check-compose.sh --services` to find a different service name.
+The config check also works with the Docker daemon stopped. Log capture needs
+Docker and an existing container for the selected service.
+
 <!-- List the checks actually performed and their results. Mark anything not
 checked explicitly; reporting a bug does not require running the full suite. -->
