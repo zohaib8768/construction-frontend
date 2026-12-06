@@ -20,6 +20,9 @@ docker compose up --build -d --wait web
 
 Open <http://localhost:3000>. `API_INTERNAL_URL=http://api:8000` is server-only; browser requests use the same-origin `/api/v1` proxy. The backend must trust `http://localhost:3000` for its Origin/CSRF rules. If you change `WEB_PORT`, update the backend trusted origin too. The upload byte limit must agree with the backend. `/health` checks the frontend process; it does not certify API availability.
 
+Run `./scripts/status.sh` to see running and stopped containers for this Compose project,
+including services from optional profiles.
+
 Stop this repository's services with `docker compose down`. This command does not stop the separately managed backend or remove database/media volumes. The frontend has no persistent project-data volume; backend PostgreSQL and private media own persistence. Never use `down -v` to clean backend project data.
 
 ## Verification
