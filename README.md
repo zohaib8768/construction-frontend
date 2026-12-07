@@ -22,6 +22,7 @@ Open <http://localhost:3000>. `API_INTERNAL_URL=http://api:8000` is server-only;
 
 Run `./scripts/status.sh` to see running and stopped containers for this Compose project,
 including services from optional profiles.
+Use `./scripts/status.sh --running` to show only running containers.
 
 Stop this repository's services with `docker compose down`. This command does not stop the separately managed backend or remove database/media volumes. The frontend has no persistent project-data volume; backend PostgreSQL and private media own persistence. Never use `down -v` to clean backend project data.
 

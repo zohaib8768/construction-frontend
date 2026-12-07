@@ -273,3 +273,5 @@ The frontend check command validates all Compose profiles before building the ch
 ## Local container status — 2026-12-07
 
 Run `./scripts/status.sh` to list running and stopped containers across all Compose profiles. Shell syntax, help and invalid arguments, checkout resolution, Compose arguments, and error propagation passed with a Docker stub. The real CLI reported the expected error with an unavailable Docker socket. Listing live containers requires a running Docker engine.
+
+The `--running` option filters the listing by Docker’s running state. Verified shell syntax and used a Docker stub to check the default and filtered arguments, rejection of invalid arguments, and propagation of Docker’s exit status. The Compose CLI accepted the filter and reached the intentionally unavailable socket. Live container output was outside this check.
