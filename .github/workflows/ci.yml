@@ -16,6 +16,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check Compose helper commands
+        id: compose_helpers
+        run: ./scripts/check-compose-helpers.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,12 +35,14 @@ jobs:
         if: always()
         timeout-minutes: 1
         env:
+          CI_CHECK_COMPOSE_HELPERS: ${{ steps.compose_helpers.outcome || 'not run' }}
           CI_CHECK_AUDIT: ${{ steps.audit.outcome || 'not run' }}
           CI_CHECK_COMPONENTS: ${{ steps.components.outcome || 'not run' }}
           CI_CHECK_PRODUCTION: ${{ steps.production.outcome || 'not run' }}
         run: |
           {
             printf '%s\n' '### Frontend checks' '' '| Check | Outcome |' '| --- | --- |'
+            printf '| %s | %s |\n' 'Compose helper commands' "$CI_CHECK_COMPOSE_HELPERS"
             printf '| %s | %s |\n' 'Production dependency audit' "$CI_CHECK_AUDIT"
             printf '| %s | %s |\n' 'Lint, types and component tests' "$CI_CHECK_COMPONENTS"
             printf '| %s | %s |\n' 'Production Docker build' "$CI_CHECK_PRODUCTION"
