@@ -59,6 +59,10 @@ expect_call "$(printf '%s\n' "$profile_command" ps --status running --services)"
     status.sh --running --services
 expect_call "$(printf '%s\n' "$profile_command" ps --status running --services)" \
     status.sh --services --running
+expect_call "$(printf '%s\n' "$profile_command" ps --all web)" \
+    status.sh web
+expect_call "$(printf '%s\n' "$profile_command" ps --status running --services web)" \
+    status.sh --running --services web
 expect_call "$(printf '%s\n' "$logs_command" --tail=100 web)" logs.sh
 expect_call "$(printf '%s\n' "$logs_command" --tail=20 --since=15m web)" \
     logs.sh --since 15m --tail 20 web
@@ -74,6 +78,8 @@ expect_local 2 check-compose.sh --profiles --services
 expect_local 2 status.sh --running --all
 expect_local 2 status.sh --services --services
 expect_local 2 status.sh --services --help
+expect_local 2 status.sh web --running
+expect_local 2 status.sh ""
 expect_local 2 logs.sh --since --follow
 expect_local 2 logs.sh --until
 expect_local 2 logs.sh --until 5m --until 3m
