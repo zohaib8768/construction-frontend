@@ -1,5 +1,7 @@
 # P10 — channel-independent project agent
 
+> **Superseded in part (2026-12-09):** the planner, Continue-workflow and global-lock behaviour below are replaced by native tool calling. See [doc 48](48_AGENT_V2.md). The safety gates in this document still apply.
+
 Implementation acceptance contract (2026-10-19). WhatsApp and other messaging transports are outside this slice.
 
 The agent must use the existing authenticated application operations, not a second calculation/geometry engine. Its bounded catalog covers project administration, concepts, notes, IFC import/jobs/editing, rates/estimates, activities/calendars/schedules/baselines/scenarios, comparisons/reports, observations/registration/candidate review and predictive research. Account login/registration/logout and interactive 3D/camera point selection remain dedicated UI operations; the agent accepts their explicit saved IDs/coordinates. No engineering certification or unsupported authoring becomes available.
