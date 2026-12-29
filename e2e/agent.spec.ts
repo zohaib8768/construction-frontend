@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { confirmAgentTool, openLatestToolResult } from "./helpers/agent";
 
 // Real API/worker acceptance with AI disabled; this does not evaluate model accuracy.
 type Tool = { name: string; method: string; path: string };
@@ -34,24 +35,14 @@ async function tool(page: Page, tools: Tool[], method: string, suffix: string, a
   await run.click();
   expect((await response).status()).toBe(200);
   await expect(run).toBeEnabled();
-  if (method === "GET") {const step = page.locator(".agent-tool-step").last(); if (await step.getAttribute("open") === null) await step.locator("summary").first().click();}
-}
-
-async function confirm(page: Page) {
-  const review = page.getByRole("region", { name: /^Review / });
-  await expect(review.getByRole("button", { name: "Confirm action", exact: true })).toBeDisabled();
-  await review.getByText("Exact inputs and source", {exact: true}).click();
-  await expect(review.getByLabel("Exact proposed inputs")).toBeVisible();
-  await review.getByLabel("I reviewed these exact inputs and want to run this action", { exact: true }).check();
-  await review.getByRole("button", { name: "Confirm action", exact: true }).click();
-  await expect(review).toHaveCount(0);
+  if (method === "GET") await openLatestToolResult(page);
 }
 
 async function createProject(page: Page, tools: Tool[]) {
   await tool(page, tools, "POST", "/projects/", { body: projectInput });
   const before = await page.evaluate(async () => (await (await fetch("/api/v1/projects/")).json()).total);
   expect(before).toBe(0);
-  await confirm(page);
+  await confirmAgentTool(page);
   const projects = await page.evaluate(async () => (await (await fetch("/api/v1/projects/")).json()).items);
   expect(projects).toHaveLength(1);
   await page.getByLabel("Project context").selectOption(projects[0].id);
@@ -73,7 +64,7 @@ test("agent confirms project and attachment tools, preserves state and fits mobi
   const attachment = await (await upload).json();
   await expect(page.getByRole("region", { name: "Local attachments" })).toContainText(attachment.id);
   await tool(page, tools, "POST", "/assets/", { files: { file: attachment.id } });
-  await confirm(page);
+  await confirmAgentTool(page);
   const saved = await page.evaluate(async () => {
     const id = (document.querySelector('[aria-label="Saved conversation"]') as HTMLSelectElement).value;
     return (await fetch(`/api/v1/agent/conversations/${id}/`)).json();
@@ -89,7 +80,6 @@ test("agent confirms project and attachment tools, preserves state and fits mobi
   await page.getByRole("button", {name: "Chat history", exact: true}).click();
   const previousTitle = await page.getByLabel("Saved conversation").locator(`option[value="${saved.id}"]`).textContent();
   await page.getByRole("navigation", {name: "Previous chats"}).getByRole("button", {name: previousTitle!, exact: true}).click();
-  await page.locator(".agent-tool-step").last().locator("summary").first().click();
   await expect(page.getByRole("link", { name: "Open authenticated download", exact: true })).toBeVisible();
   await page.getByLabel("Message", { exact: true }).fill("Show the selected project");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -108,7 +98,7 @@ test("agent confirms IFC metadata and reads the real Celery import job", async (
   const attachment = await (await upload).json();
   await expect(page.getByRole("region", { name: "Local attachments" })).toContainText(attachment.id);
   await tool(page, tools, "POST", "/ifc-uploads/", { files: { file: attachment.id }, body: { metadata: JSON.stringify({ name: "Agent licensed column", source: "buildingSMART CC BY 4.0 interoperability fixture; permitted evaluation use", is_demo_data: true, idempotency_key: crypto.randomUUID() }) } });
-  await confirm(page);
+  await confirmAgentTool(page);
   await expect(page.getByRole("button", { name: "Check import job", exact: true })).toBeVisible();
   const saved = await page.evaluate(async () => {
     const id = (document.querySelector('[aria-label="Saved conversation"]') as HTMLSelectElement).value;
@@ -116,7 +106,12 @@ test("agent confirms IFC metadata and reads the real Celery import job", async (
   });
   const job = saved.events.find((event: { tool?: Tool }) => event.tool?.path.endsWith("/ifc-uploads/"))!.result.data;
   await expect.poll(async () => page.evaluate(async ({ projectId, jobId }) => (await (await fetch(`/api/v1/projects/${projectId}/ifc-jobs/${jobId}/`)).json()).status, { projectId, jobId: job.id }), { timeout: 60_000 }).toBe("completed");
-  await page.getByRole("button", { name: "Check import job", exact: true }).click();
+  const status = page.waitForResponse(response => response.url().endsWith("/tools/") && response.request().method() === "POST");
+  const checkJob = page.getByRole("button", { name: "Check import job", exact: true });
+  await checkJob.click();
+  expect((await status).status()).toBe(200);
+  await expect(checkJob).toBeEnabled();
+  await openLatestToolResult(page);
   await expect(page.getByRole("cell", { name: '"completed"', exact: true })).toBeVisible();
   const result = page.getByRole("region", { name: "Saved tool result" }).last();
   await result.getByText("Exact tool response", { exact: true }).click();

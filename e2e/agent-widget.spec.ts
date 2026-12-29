@@ -27,9 +27,11 @@ test("floating agent has no setup, keeps chat/draft across pages, resumes histor
   await expect(panel.getByLabel("Message", {exact: true})).toHaveValue("Show my projects");
   expect(mutations).toBe(0);
   await panel.getByLabel("Message", {exact: true}).fill("List my saved projects");
-  const sent = page.waitForResponse(response => response.url().endsWith("/messages/") && response.request().method() === "POST");
+  const sent = page.waitForResponse(response => response.url().endsWith("/messages/stream/") && response.request().method() === "POST");
   await panel.getByRole("button", {name: "Send message", exact: true}).click();
-  expect((await sent).status()).toBe(200);
+  const streamed = await sent;
+  expect(streamed.status()).toBe(200);
+  expect(streamed.headers()["content-type"]).toContain("text/event-stream");
   await expect(panel.getByRole("region", {name: "Agent conversation"})).toContainText("disabled");
   await expect(panel.getByLabel("Message", {exact: true})).toBeEnabled();
   await panel.getByLabel("Message", {exact: true}).fill("Keep this draft while I look around");

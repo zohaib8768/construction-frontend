@@ -3,8 +3,15 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { AgentWidgetProvider } from "@/components/agent-widget";
 import { AgentConsole } from "@/components/agent-console";
 import type { AgentConversation } from "@/lib/agent-types";
+import type { StreamEvent } from "@/lib/agent-stream";
 const {api, route} = vi.hoisted(() => ({api: vi.fn(), route: {path: "/projects"}}));
 vi.mock("@/lib/api", () => ({api}));
+// Stream calls go through the same mock as other requests; a test's mock may emit live events.
+vi.mock("@/lib/agent-stream", async importOriginal => ({
+ ...await importOriginal<typeof import("@/lib/agent-stream")>(),
+ streamAgent: (path: string, body: unknown, onEvent: unknown) => api(path, {method: "POST", ...(body === undefined ? {} : {body: JSON.stringify(body)})}, onEvent),
+ streamMessage: (id: string, body: unknown, onEvent: unknown) => api(`/agent/conversations/${id}/messages/stream/`, {method: "POST", body: JSON.stringify(body)}, onEvent),
+}));
 vi.mock("next/navigation", () => ({usePathname: () => route.path, useRouter: () => ({push: vi.fn(), refresh: vi.fn()})}));
 vi.mock("@/components/concept-viewer", () => ({ConceptViewer: () => null}));
 beforeEach(() => {vi.resetAllMocks(); route.path = "/projects";});
@@ -157,30 +164,40 @@ test("reopening a busy conversation refreshes saved progress without sending ano
  } finally {vi.useRealTimers();}
 });
 
-test("live polling shows durable tool progress without duplicating the optimistic message", async () => {
+test("a streamed reply shows live steps and text, does not poll, and is replaced by the saved reply", async () => {
  vi.useFakeTimers();
  try {
   let finish!: (value: AgentConversation) => void;
   let saved!: AgentConversation;
-  api.mockImplementation((_path: string, options?: RequestInit) => {
+  let emit!: (event: StreamEvent) => void;
+  api.mockImplementation((path: string, options?: RequestInit, onEvent?: (event: StreamEvent) => void) => {
    if (options?.method === "POST") {
+    expect(path).toBe("/agent/conversations/c/messages/stream/");
     const body = JSON.parse(String(options.body));
-    saved = {...conversation, busy: true, events: [{id: "saved", client_request_id: body.client_request_id, kind: "message", state: "working", created_at: "", text: body.text}, {id: "inspection", kind: "inspect", state: "completed", created_at: "", inspection: {group: "projects"}}]};
+    saved = {...conversation, events: [{id: "saved", client_request_id: body.client_request_id, kind: "message", state: "completed", created_at: "", text: body.text}, {id: "reply", kind: "guidance", state: "completed", created_at: "", decision: "answer", message: "You have **two** projects."}]};
+    emit = onEvent!;
     return new Promise<AgentConversation>(resolve => {finish = resolve;});
    }
-   return Promise.resolve(saved);
+   return Promise.resolve(conversation);
   });
   render(<AgentConsole embedded projects={[]} conversations={[]} catalog={{tools: [], exclusions: []}} initialConversation={conversation} />);
   const input = screen.getByLabelText("Message", {exact: true});
   fireEvent.change(input, {target: {value: "Show my projects"}}); fireEvent.keyDown(input, {key: "Enter"});
-  await act(async () => {await vi.advanceTimersByTimeAsync(1000);});
-  expect(screen.getByText("Checked available tools")).toBeVisible();
+  await act(async () => {await vi.advanceTimersByTimeAsync(0);});
+  expect(screen.getByText("Thinking…")).toBeVisible();
+  act(() => {emit({kind: "step", value: null}); emit({kind: "tool", value: "List projects"});});
+  expect(screen.getByText("List projects")).toBeVisible();
+  expect(screen.getByText("Working…")).toBeVisible();
+  act(() => {emit({kind: "status", value: null}); emit({kind: "text", value: "You have "}); emit({kind: "text", value: "**two**"});});
+  expect(screen.getByText("two").tagName).toBe("STRONG");
+  expect(screen.queryByText("Working…")).not.toBeInTheDocument();
   expect(screen.getAllByText("Show my projects")).toHaveLength(1);
-  await act(async () => {finish({...saved, busy: false});});
-  expect(screen.getByText("Ready to help")).toBeVisible();
-  const count = api.mock.calls.length;
   await act(async () => {await vi.advanceTimersByTimeAsync(6000);});
-  expect(api.mock.calls).toHaveLength(count);
+  expect(api).toHaveBeenCalledTimes(1); // No polling while the stream reports progress.
+  await act(async () => {finish(saved);});
+  expect(screen.queryByText("List projects")).not.toBeInTheDocument();
+  expect(screen.getByText("two")).toBeVisible();
+  expect(screen.getByText("Ready to help")).toBeVisible();
  } finally {vi.useRealTimers();}
 });
 
