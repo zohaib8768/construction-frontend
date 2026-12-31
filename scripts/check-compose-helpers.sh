@@ -75,6 +75,8 @@ expect_call "$(printf '%s\n' "$logs_command" --tail=20 --since=15m --until=5m we
     logs.sh --until 5m --since 15m --tail 20 web
 expect_call "$(printf '%s\n' "$logs_command" --tail=20 --follow --since=15m web)" \
     logs.sh --tail 20 --follow --since 15m web
+expect_call "$(printf '%s\n' "$logs_command" --tail=0 --follow web)" \
+    logs.sh --follow --tail 0 web
 expect_local 0 status.sh --help
 expect_local 0 logs.sh --help
 expect_local 0 check-compose.sh --help
@@ -89,6 +91,8 @@ expect_local 2 status.sh web --running
 expect_local 2 status.sh ""
 expect_local 2 logs.sh --since --follow
 expect_local 2 logs.sh --follow --follow
+expect_local 2 logs.sh --tail 00
+expect_local 2 logs.sh --tail 1001
 expect_local 2 logs.sh web --follow
 expect_local 2 logs.sh --until
 expect_local 2 logs.sh --until 5m --until 3m
